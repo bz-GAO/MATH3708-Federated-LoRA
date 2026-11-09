@@ -1,0 +1,51 @@
+# 服务器真实实验配置 A：Dolly-15k 生成式主线（Qwen2.5-0.5B base，1 张 A100 即可）
+# 下载缓存统一进项目内 hf_cache/：运行前 export HF_HOME="$PWD/hf_cache"（见 README）
+seed: 42
+device: cuda
+output_dir: outputs/a100
+autocast: bfloat16             # 模型本体以 fp32 加载，forward 用 bf16 混合精度
+
+model:
+  name: Qwen/Qwen2.5-0.5B            # base 版（非 Instruct）：起点更"白"，联邦/local 差异更清晰
+  attn_implementation: eager         # 想开 flash_attention_2 改这里（需 pip install flash-attn）
+  load_in_4bit: false                # 显存吃紧时改 true（需 bitsandbytes>=0.43）
+  lora:
+    r: 16
+    alpha: 32
+    dropout: 0.05
+    use_dora: false              # 改 true = DoRA（Liu et al. 2024，peft 原生），一行开关的对比实验
+    target_modules: [q_proj, k_proj, v_proj, o_proj]
+
+data:
+  seed: 42                    # fixed split, independent of training seed
+  task: dolly                  # 主线数据集（生成式指令微调，按 8 个 category 切客户端）
+  mask_prompt: true            # 只对回答部分算 loss（配方改进）；设 false 做消融
+  max_len: 512
+  eval_fraction: 0.05          # 全局测试集占比
+  n_clients: 8                 # 与 Dolly 的 8 个 category 对齐
+  split: {method: domain, seed: 0}   # domain=按领域切客户端；dirichlet=按类别比例非均匀划分
+  local_eval_fraction: 0.1     # 每个客户端留出的本地测试集占比
+
+fed:
+  mode: federated              # 三种模式各跑一遍 = 主表三行，见 README
+  strategy: fedavg             # fedavg | fedavgm（服务器动量）| fedprox（近端项）
+  momentum_beta: 0.9           # fedavgm：服务器动量系数
+  server_lr: 1.0               # fedavgm：服务器学习率
+  fedprox_mu: 0.01             # fedprox 的近端项系数
+  upload_bits: null            # 通信层实验：8 或 4 = 上传量化 + 误差反馈；null = 不压缩
+  rounds: 10
+  participation: 1.0           # 0~1；<1 时每轮随机抽部分客户端（部分参与实验）
+  local_batch_size: 8
+  local_epochs: 1
+
+optim:
+  lr: 0.0002
+  weight_decay: 0.0
+  grad_clip: 1.0
+
+eval:
+  batch_size: 16
+  save_every_rounds: 2
+
+experiment:
+  seeds: [42, 43, 44]          # run via scripts/run_seeds.py; data seed remains fixed

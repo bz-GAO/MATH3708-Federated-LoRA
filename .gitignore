@@ -1,0 +1,26 @@
+__pycache__/
+*.pyc
+.venv/
+*.pt
+*.safetensors
+.idea/
+.vscode/
+.DS_Store
+
+# 实验输出、数据与模型缓存都不进 git
+outputs/*
+!outputs/.gitkeep
+data/*
+!data/.gitkeep
+hf_cache/
+
+# Local state and credentials
+.pytest_cache/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+.tmp/
+tmp/

@@ -1,0 +1,49 @@
+# 服务器真实实验配置 B：MASSIVE 跨语言意图分类（判别式；同样 1 张 A100 即可）
+# 跑法：python scripts/train.py --config configs/a100_massive.yaml
+seed: 42
+device: cuda
+output_dir: outputs/a100_massive
+autocast: bfloat16
+
+model:
+  name: Qwen/Qwen2.5-0.5B
+  attn_implementation: eager
+  load_in_4bit: false
+  lora:
+    r: 16
+    alpha: 32
+    dropout: 0.05
+    target_modules: [q_proj, k_proj, v_proj, o_proj]
+
+data:
+  seed: 42                    # fixed split, independent of training seed
+  task: massive                # 判别式：每语言一个客户端，60 类意图分类（LLM+分类头）
+  languages: [en-US, fr-FR, de-DE, es-ES, zh-CN, ja-JP, ko-KR, ar-SA, hi-IN, pt-BR]
+  max_per_locale: 4000         # 每个客户端（语言）最多训多少条
+  max_eval: 3000               # 全局测试集抽样上限（来自 MASSIVE 自带 test split）
+  max_len: 64                  # 语音助手指令都很短
+  n_clients: 10                # 与 languages 数量一致
+  split: {method: domain, seed: 0}
+  local_eval_fraction: 0.1
+
+fed:
+  mode: federated
+  strategy: fedavg             # 可换 fedavgm / fedprox；低资源语言受益分析时很有用
+  fedprox_mu: 0.01
+  upload_bits: null            # 8 或 4 = 上传量化 + 误差反馈（通信层实验）
+  rounds: 10
+  participation: 1.0
+  local_batch_size: 32
+  local_epochs: 1
+
+optim:
+  lr: 0.0005
+  weight_decay: 0.0
+  grad_clip: 1.0
+
+eval:
+  batch_size: 64
+  save_every_rounds: 2
+
+experiment:
+  seeds: [42, 43, 44]          # run via scripts/run_seeds.py; data seed remains fixed

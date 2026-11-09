@@ -1,0 +1,15 @@
+# 本地 CPU 冒烟：直接 pip install -r requirements.txt
+# 服务器 GPU：先单独装 CUDA 版 torch，再装其余依赖，例如
+#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+torch>=2.2
+transformers>=4.44
+peft>=0.12
+datasets>=2.20
+numpy>=1.26
+pyyaml>=6.0
+pytest>=8.0
+
+# 服务器可选（按需取消注释）：
+# bitsandbytes>=0.43        # load_in_4bit 时需要
+# flash-attn                # attn_implementation: flash_attention_2 时需要（仅 Linux）
+# matplotlib                # 画实验曲线时需要
