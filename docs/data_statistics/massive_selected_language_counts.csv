@@ -1,0 +1,5 @@
+locale,train,validation,test,share_selected_train_pct
+en-US,11514,2033,2974,25.0
+zh-CN,11514,2033,2974,25.0
+fr-FR,11514,2033,2974,25.0
+ja-JP,11514,2033,2974,25.0

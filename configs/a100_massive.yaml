@@ -1,5 +1,5 @@
-# 服务器真实实验配置 B：MASSIVE 跨语言意图分类（判别式；同样 1 张 A100 即可）
-# 跑法：python scripts/train.py --config configs/a100_massive.yaml
+# 当前实现配方 B：MASSIVE 四语言；其余设置尚未完整同步 plan_v1
+# 本服务器入口：bash scripts/server.sh train massive；GPU/缓存预设见 .env.example
 seed: 42
 device: cuda
 output_dir: outputs/a100_massive
@@ -18,11 +18,11 @@ model:
 data:
   seed: 42                    # fixed split, independent of training seed
   task: massive                # 判别式：每语言一个客户端，60 类意图分类（LLM+分类头）
-  languages: [en-US, fr-FR, de-DE, es-ES, zh-CN, ja-JP, ko-KR, ar-SA, hi-IN, pt-BR]
+  languages: [en-US, zh-CN, fr-FR, ja-JP]
   max_per_locale: 4000         # 每个客户端（语言）最多训多少条
   max_eval: 3000               # 全局测试集抽样上限（来自 MASSIVE 自带 test split）
   max_len: 64                  # 语音助手指令都很短
-  n_clients: 10                # 与 languages 数量一致
+  n_clients: 4                 # 与 languages 数量一致
   split: {method: domain, seed: 0}
   local_eval_fraction: 0.1
 

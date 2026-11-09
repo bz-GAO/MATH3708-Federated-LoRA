@@ -1,4 +1,4 @@
-> 历史选题讨论，不是当前运行规范。以 SERVER_GUIDE.md 与 pipeline_v0_notes.md 为准。
+> 历史选题讨论，不是当前运行规范。当前方案见 ../plan_v1.md，操作见 ../SERVER_GUIDE.md。
 
 # 数据集候选（组内讨论稿）
 

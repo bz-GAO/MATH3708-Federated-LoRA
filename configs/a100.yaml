@@ -1,12 +1,12 @@
-# 服务器真实实验配置 A：Dolly-15k 生成式主线（Qwen2.5-0.5B base，1 张 A100 即可）
-# 下载缓存统一进项目内 hf_cache/：运行前 export HF_HOME="$PWD/hf_cache"（见 README）
+# 当前实现配方 A：Dolly；尚未完整同步 plan_v1，不直接作为新版主表配置
+# 本服务器入口：bash scripts/server.sh train dolly；GPU/缓存预设见 .env.example
 seed: 42
 device: cuda
 output_dir: outputs/a100
 autocast: bfloat16             # 模型本体以 fp32 加载，forward 用 bf16 混合精度
 
 model:
-  name: Qwen/Qwen2.5-0.5B            # base 版（非 Instruct）：起点更"白"，联邦/local 差异更清晰
+  name: Qwen/Qwen2.5-0.5B            # 旧底座；新版计划为 Qwen2-0.5B-Instruct，待统一实施
   attn_implementation: eager         # 想开 flash_attention_2 改这里（需 pip install flash-attn）
   load_in_4bit: false                # 显存吃紧时改 true（需 bitsandbytes>=0.43）
   lora:
@@ -24,7 +24,7 @@ data:
   eval_fraction: 0.05          # 全局测试集占比
   n_clients: 8                 # 与 Dolly 的 8 个 category 对齐
   split: {method: domain, seed: 0}   # domain=按领域切客户端；dirichlet=按类别比例非均匀划分
-  local_eval_fraction: 0.1     # 每个客户端留出的本地测试集占比
+  local_eval_fraction: 0.1     # 每个客户端训练池留出的验证集占比
 
 fed:
   mode: federated              # 三种模式各跑一遍 = 主表三行，见 README

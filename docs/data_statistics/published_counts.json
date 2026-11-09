@@ -1,0 +1,420 @@
+{
+  "checked_at_utc": "2026-11-09T11:34:26.341221+00:00",
+  "status": "Published metadata; not a local raw-data or post-filter audit",
+  "massive": {
+    "source": "https://huggingface.co/datasets/AmazonScience/massive/raw/main/README.md",
+    "source_sha256": "9a74b2298db2cb509eb39725612ef5d5b9eb99d59ef7c960ab01f58526051e3d",
+    "rows": [
+      {
+        "locale": "af-ZA",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "am-ET",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ar-SA",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "az-AZ",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "bn-BD",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ca-ES",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "cy-GB",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "da-DK",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "de-DE",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "el-GR",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "en-US",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "es-ES",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "fa-IR",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "fi-FI",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "fr-FR",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "he-IL",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "hi-IN",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "hu-HU",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "hy-AM",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "id-ID",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "is-IS",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "it-IT",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ja-JP",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "jv-ID",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ka-GE",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "km-KH",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "kn-IN",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ko-KR",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "lv-LV",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ml-IN",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "mn-MN",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ms-MY",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "my-MM",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "nb-NO",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "nl-NL",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "pl-PL",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "pt-PT",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ro-RO",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ru-RU",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "sl-SL",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "sq-AL",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "sv-SE",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "sw-KE",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ta-IN",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "te-IN",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "th-TH",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "tl-PH",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "tr-TR",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "ur-PK",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "vi-VN",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "zh-CN",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      },
+      {
+        "locale": "zh-TW",
+        "train": 11514,
+        "validation": 2033,
+        "test": 2974,
+        "share_all_languages_train_pct": 1.9230769230769231
+      }
+    ]
+  },
+  "dolly": {
+    "source": "https://datasets-server.huggingface.co/statistics?dataset=databricks%2Fdatabricks-dolly-15k&config=default&split=train",
+    "num_examples": 15011,
+    "rows": [
+      {
+        "category": "open_qa",
+        "count": 3742,
+        "share_pct": 24.92838585037639
+      },
+      {
+        "category": "general_qa",
+        "count": 2191,
+        "share_pct": 14.595962960495637
+      },
+      {
+        "category": "classification",
+        "count": 2136,
+        "share_pct": 14.22956498567717
+      },
+      {
+        "category": "closed_qa",
+        "count": 1773,
+        "share_pct": 11.81133835187529
+      },
+      {
+        "category": "brainstorming",
+        "count": 1766,
+        "share_pct": 11.764705882352942
+      },
+      {
+        "category": "information_extraction",
+        "count": 1506,
+        "share_pct": 10.032642728665644
+      },
+      {
+        "category": "summarization",
+        "count": 1188,
+        "share_pct": 7.914196256078876
+      },
+      {
+        "category": "creative_writing",
+        "count": 709,
+        "share_pct": 4.72320298447805
+      }
+    ]
+  }
+}
