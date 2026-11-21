@@ -4,7 +4,7 @@
 
 ## 当前执行依据
 
-- [开题报告 PDF](proposal.pdf) · [Markdown 源稿](docs/proposal.md)
+- [开题报告 PDF](proposal.pdf) · [LaTeX 源稿](docs/proposal.tex)
 - [新版计划 PDF](plan_v1.pdf)：开始真实实验前的完整执行计划。
 - [计划源稿](docs/plan_v1.md)：默认参数、实施缺口、运行顺序与交付要求。
 - [服务器操作](docs/SERVER_GUIDE.md)：本机环境、入口和复验方式。
