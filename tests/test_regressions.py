@@ -80,8 +80,11 @@ def test_dolly_filters_and_official_name(monkeypatch):
     class Tok:
         pad_token_id=0;eos_token_id=2
         def __call__(self,text,**kwargs): return {'input_ids':[3+ord(x)%100 for x in text]}
+        def apply_chat_template(self,messages,tokenize=True,add_generation_prompt=False):
+            prompt=[1]+self(messages[0]['content'])['input_ids']+[2]
+            return prompt if add_generation_prompt else prompt+self(messages[1]['content'])['input_ids']+[2]
     d=_dolly({'max_len':60},Tok())
     assert d['filter_stats']['duplicate']==1
     assert d['filter_stats']['empty']==1
-    assert d['filter_stats']['no_response']==1
+    assert d['filter_stats']['too_long']==1
     assert all(x['prompt_len']<len(x['input_ids']) for x in d['train_examples']+d['eval_examples'])

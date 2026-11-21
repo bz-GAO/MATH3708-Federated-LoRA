@@ -97,118 +97,171 @@ def _mock_cls(cfg):
             "eval_examples": eval_x, "eval_labels": eval_y, "pad_id": pad_id}
 
 
+def _read_jsonl(path):
+    import json
+    from pathlib import Path
+    with Path(path).open(encoding="utf-8") as f:
+        # Broken JSON is a source-file error; don't conceal partial/corrupt downloads.
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def _encode_dolly(ex, tokenizer, max_len, mask_prompt):
+    user = ex["instruction"] + ("\n\n" + ex["context"] if ex["context"] else "")
+    prompt = tokenizer.apply_chat_template(
+        [{"role": "user", "content": user}], tokenize=True, add_generation_prompt=True)
+    full = tokenizer.apply_chat_template(
+        [{"role": "user", "content": user}, {"role": "assistant", "content": ex["response"]}],
+        tokenize=True, add_generation_prompt=False)
+    if full[:len(prompt)] != prompt:
+        raise RuntimeError("Chat template does not have a stable assistant supervision boundary")
+    if len(full) > max_len:
+        return None
+    if len(full) <= len(prompt):
+        raise ValueError("Empty assistant token sequence")
+    return {"id": ex["id"], "input_ids": full,
+            "prompt_len": len(prompt) if mask_prompt else 0,
+            "response_start": len(prompt), "prompt_ids": prompt,
+            "instruction": ex["instruction"], "context": ex["context"],
+            "reference": ex["response"], "category": ex["category"]}
+
+
 def _dolly(cfg, tokenizer):
-    """Databricks Dolly-15k（生成式主线）：指令微调，category 列天然构成 8 个任务类别。
-
-    配方改进 data.mask_prompt（默认开）：只对回答部分算 loss——prompt 部分的
-    label 置 -100，模型不为"学会生成问题"付出容量。批处理端按 prompt_len 屏蔽。
-    首次运行会联网下载数据（国内记得 export HF_ENDPOINT=https://hf-mirror.com）。
-    """
-    if tokenizer is None:
-        raise ValueError("dolly 需要模型自带的 tokenizer，不能用 tiny_random 冒烟配置")
-    from datasets import load_dataset
-
-    mask_prompt = cfg.get("mask_prompt", True)
-    ds = load_dataset("databricks/databricks-dolly-15k", split="train").shuffle(seed=cfg.get("seed", 42))
-    max_len = cfg.get("max_len", 512)
-    examples, labels = [], []
-    counts = {"raw": len(ds), "empty": 0, "duplicate": 0, "no_response": 0, "response_truncated": 0}
-    seen = set()
-    for ex in ds:
-        instruction = ex["instruction"].strip()
-        response = ex["response"].strip()
-        context = (ex.get("context") or "").strip()
-        key = (instruction, context, response)
-        if not instruction or not response:
+    """Frozen 90/10, then 90/10 partitions, followed by independent length filtering."""
+    if tokenizer is None or not getattr(tokenizer, "apply_chat_template", None):
+        raise ValueError("Dolly requires an Instruct tokenizer with an official chat template")
+    if cfg.get("source"):
+        rows = _read_jsonl(cfg["source"])
+    else:
+        from datasets import load_dataset
+        rows = list(load_dataset("databricks/databricks-dolly-15k",
+                                 revision=cfg.get("revision"), split="train"))
+    counts = {"raw": len(rows), "empty": 0, "duplicate": 0, "invalid": 0,
+              "too_long": 0, "no_response": 0}
+    clean, seen = [], set()
+    for i, ex in enumerate(rows):
+        try:
+            values = {k: ex.get(k, "").strip() for k in ("instruction", "context", "response", "category")}
+        except (AttributeError, TypeError):
+            counts["invalid"] += 1
+            continue
+        if not values["instruction"] or not values["response"] or not values["category"]:
             counts["empty"] += 1
             continue
+        key = (values["instruction"], values["context"], values["response"])
         if key in seen:
             counts["duplicate"] += 1
             continue
         seen.add(key)
-        prompt = instruction + ("\n\n" + context if context else "")
-        prompt_text = f"### Instruction:\n{prompt}\n\n### Response:\n"
-        prompt_ids = tokenizer(prompt_text, add_special_tokens=False)["input_ids"]
-        response_ids = tokenizer(response, add_special_tokens=False)["input_ids"]
-        if not response_ids or len(prompt_ids) >= max_len:
-            counts["no_response"] += 1
-            continue
-        if tokenizer.eos_token_id is not None:
-            response_ids.append(tokenizer.eos_token_id)
-        if len(prompt_ids) + len(response_ids) > max_len:
-            counts["response_truncated"] += 1
-        ids = (prompt_ids + response_ids)[:max_len]
-        examples.append({"input_ids": ids, "prompt_len": len(prompt_ids) if mask_prompt else 0, "response_start": len(prompt_ids)})
-        labels.append(ex["category"])
-    # Stratified frozen test split. Client validation is reserved separately by the loop.
+        clean.append(dict(values, id=f"dolly:{i}"))
     rng = np.random.default_rng(cfg.get("seed", 42))
-    test_idx = set()
-    for label in sorted(set(labels)):
-        indices = [i for i, x in enumerate(labels) if x == label]
-        rng.shuffle(indices)
-        n = min(len(indices)-1, max(1, int(len(indices)*cfg.get("eval_fraction", .05))))
-        test_idx.update(indices[:n])
-    counts["retained"] = len(examples)
-    return {"task_type": "lm",
-            "train_examples": [x for i,x in enumerate(examples) if i not in test_idx],
-            "train_labels": [x for i,x in enumerate(labels) if i not in test_idx],
-            "eval_examples": [x for i,x in enumerate(examples) if i in test_idx],
-            "eval_labels": [x for i,x in enumerate(labels) if i in test_idx],
-            "filter_stats": counts, "pad_id": tokenizer.pad_token_id}
+    pools = {"train": [], "validation": [], "eval": []}
+    for label in sorted({x["category"] for x in clean}):
+        group = [x for x in clean if x["category"] == label]
+        rng.shuffle(group)
+        n_test = max(1, int(len(group) * cfg.get("eval_fraction", .1)))
+        rest = group[n_test:]
+        n_val = max(1, int(len(rest) * cfg.get("local_eval_fraction", .1)))
+        pools["eval"].extend(group[:n_test])
+        pools["validation"].extend(rest[:n_val])
+        pools["train"].extend(rest[n_val:])
+    data = {"task_type": "lm", "pad_id": tokenizer.pad_token_id}
+    retained = {}
+    assignments = {}
+    for split, pool in pools.items():
+        examples, labels = [], []
+        assignments[split] = [ex["id"] for ex in pool]
+        for ex in pool:
+            try:
+                encoded = _encode_dolly(ex, tokenizer, cfg.get("max_len", 2048), cfg.get("mask_prompt", True))
+            except (ValueError, TypeError, OverflowError):
+                counts["invalid"] += 1
+                continue
+            if encoded is None:
+                counts["too_long"] += 1
+                continue
+            examples.append(encoded)
+            labels.append(ex["category"])
+        data[f"{split}_examples"], data[f"{split}_labels"] = examples, labels
+        retained[split] = {label: labels.count(label) for label in sorted({x["category"] for x in clean})}
+        if any(n == 0 for n in retained[split].values()):
+            raise ValueError(f"Dolly has an empty task in {split}: {retained[split]}")
+    counts["retained"] = sum(sum(v.values()) for v in retained.values())
+    data.update(filter_stats=counts, retained_by_split=retained, raw_split_ids=assignments,
+                source={"path": cfg.get("source"), "revision": cfg.get("revision")})
+    return data
 
 
 def _massive(cfg, tokenizer):
-    """Amazon MASSIVE（判别式第二数据集）：51 语言 × 60 个语音助手意图。
-
-    每种语言 = 一个客户端（语言是最极端也最真实的 non-IID）；意图标签空间
-    全局共享，所以各客户端的分类头可以直接联邦平均。
-    注意：整包约 1M 条（首次下载较大），用 max_per_locale 控制每客户端规模；
-    全局测试集用 MASSIVE 自带的 test split。
-    """
+    """Load official 1.1 JSONL files; preserve train/dev/test boundaries and stable IDs."""
+    from pathlib import Path
     if tokenizer is None:
-        raise ValueError("massive 需要模型自带的 tokenizer，不能用 tiny_random 冒烟配置")
-    from datasets import load_dataset
-
-    languages = cfg.get("languages")
-    if not languages:
-        raise ValueError("massive 需要在 config 里给 data.languages，如 [en-US, zh-CN, fr-FR]")
-    langs = set(languages)
-    try:
-        ds = load_dataset("AmazonScience/massive")
-    except Exception:  # datasets 5.x 不再支持脚本数据集时，回退到 Hub 的 parquet 导出
-        ds = load_dataset("AmazonScience/massive", revision="refs/convert/parquet")
-
-    buckets = {lang: [] for lang in languages}
-    for split in ("train",):
-        for ex in ds[split]:
-            if ex["locale"] in langs:
-                buckets[ex["locale"]].append(ex)
-    test_pool = [ex for ex in ds["test"] if ex["locale"] in langs]
-
+        raise ValueError("MASSIVE requires the model tokenizer")
+    languages = cfg.get("languages", [])
+    if not languages or len(languages) != len(set(languages)):
+        raise ValueError("MASSIVE requires distinct data.languages")
+    if not cfg.get("source"):
+        raise ValueError("MASSIVE requires data.source pointing to official 1.1/data")
+    pools = {lang: _read_jsonl(Path(cfg["source"]) / f"{lang}.jsonl") for lang in languages}
+    intents = sorted({ex["intent"] for rows in pools.values() for ex in rows})
+    if len(intents) != 60:
+        raise ValueError(f"Expected 60 shared MASSIVE intents, got {len(intents)}")
+    intent_to_id = {label: i for i, label in enumerate(intents)}
+    out = {"task_type": "cls", "n_classes": 60, "pad_id": tokenizer.pad_token_id,
+           "intent_to_id": intent_to_id, "source": {"path": cfg["source"], "version": cfg.get("version", "1.1")}}
+    counts = {"raw": 0, "empty": 0, "invalid": 0, "duplicate": 0, "too_long": 0, "capped": 0}
     rng = np.random.default_rng(cfg.get("seed", 42))
-    max_len = cfg.get("max_len", 64)
-    examples, labels = [], []
-    for lang in languages:
-        pool = buckets[lang]
-        rng.shuffle(pool)
-        for ex in pool[: cfg.get("max_per_locale", 4000)]:
-            ids = tokenizer(ex["utt"], truncation=True, max_length=max_len)["input_ids"]
-            examples.append({"input_ids": ids, "cls": int(ex["intent"])})
-            labels.append(lang)
-
-    rng.shuffle(test_pool)
-    eval_examples, eval_labels = [], []
-    for ex in test_pool[: cfg.get("max_eval", 3000)]:
-        ids = tokenizer(ex["utt"], truncation=True, max_length=max_len)["input_ids"]
-        eval_examples.append({"input_ids": ids, "cls": int(ex["intent"])})
-        eval_labels.append(ex["locale"])
-
-    validation = [ex for ex in ds["validation"] if ex["locale"] in langs]
-    val_examples = [{"input_ids": tokenizer(ex["utt"], truncation=True, max_length=max_len)["input_ids"],
-                     "cls": int(ex["intent"])} for ex in validation]
-    return {"validation_examples": val_examples,
-            "validation_labels": [ex["locale"] for ex in validation],
-            "task_type": "cls", "n_classes": 60,
-            "train_examples": examples, "train_labels": labels,
-            "eval_examples": eval_examples, "eval_labels": eval_labels,
-            "pad_id": tokenizer.pad_token_id}
+    retained = {}
+    for split, official in [("train", "train"), ("validation", "dev"), ("eval", "test")]:
+        examples, labels = [], []
+        retained[split] = {}
+        for lang, rows in pools.items():
+            encoded, seen, ids = [], set(), set()
+            for ex in rows:
+                if ex.get("partition") != official:
+                    continue
+                counts["raw"] += 1
+                if ex.get("locale") != lang or ex.get("intent") not in intent_to_id or ex.get("id") is None:
+                    counts["invalid"] += 1
+                    continue
+                uid = f"{lang}:{ex['id']}"
+                if uid in ids:
+                    raise ValueError(f"Repeated official ID: {uid}")
+                ids.add(uid)
+                text = ex.get("utt")
+                if not isinstance(text, str) or not text.strip():
+                    counts["empty"] += 1
+                    continue
+                key = (text.strip(), ex["intent"])
+                # Preserve official evaluation material; train duplicates stay within their locale.
+                if split == "train" and key in seen:
+                    counts["duplicate"] += 1
+                    continue
+                seen.add(key)
+                try:
+                    tokens = tokenizer(text, add_special_tokens=True, truncation=False)["input_ids"]
+                    if not tokens:
+                        counts["empty"] += 1
+                        continue
+                    if len(tokens) > cfg.get("max_len", 128):
+                        counts["too_long"] += 1
+                        continue
+                except (ValueError, TypeError, OverflowError):
+                    counts["invalid"] += 1
+                    continue
+                encoded.append({"id": uid, "input_ids": tokens, "cls": intent_to_id[ex["intent"]],
+                                "locale": lang, "text": text})
+            if split == "train":
+                rng.shuffle(encoded)
+                limit = cfg.get("max_per_locale")
+                if limit is not None:
+                    counts["capped"] += max(0, len(encoded) - limit)
+                    encoded = encoded[:limit]
+            if not encoded:
+                raise ValueError(f"Empty MASSIVE {lang}/{split}")
+            retained[split][lang] = len(encoded)
+            examples.extend(encoded)
+            labels.extend([lang] * len(encoded))
+        out[f"{split}_examples"], out[f"{split}_labels"] = examples, labels
+    counts["retained"] = sum(sum(v.values()) for v in retained.values())
+    out.update(filter_stats=counts, retained_by_split=retained)
+    return out

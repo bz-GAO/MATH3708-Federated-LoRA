@@ -1,12 +1,15 @@
-# 当前实现配方 B：MASSIVE 四语言；其余设置尚未完整同步 plan_v1
-# 本服务器入口：bash scripts/server.sh train massive；GPU/缓存预设见 .env.example
+# plan_v1 主线配置；本地路径由 .env 提供，真实训练前先完成数据准备和 GPU gate。
 seed: 42
 device: cuda
-output_dir: outputs/a100_massive
+output_dir: outputs/massive
+checkpoint_dir: ${MODEL_SAVE_ROOT}
 autocast: bfloat16
-
 model:
-  name: Qwen/Qwen2.5-0.5B
+  name: Qwen/Qwen2-0.5B-Instruct
+  local_path: ${PRETRAINED_MODEL_DIR}
+  revision: c540970f9e29518b1d8f06ab8b24cba66ad77b6d
+  local_files_only: true
+  download_manifest: ${PROJECT_DATA_ROOT}/manifests/download_manifest.json
   attn_implementation: eager
   load_in_4bit: false
   lora:
@@ -14,36 +17,38 @@ model:
     alpha: 32
     dropout: 0.05
     target_modules: [q_proj, k_proj, v_proj, o_proj]
-
 data:
-  seed: 42                    # fixed split, independent of training seed
-  task: massive                # 判别式：每语言一个客户端，60 类意图分类（LLM+分类头）
+  task: massive
+  seed: 42
+  prepared_path: ${PROJECT_DATA_ROOT}/processed/massive_v1.json
   languages: [en-US, zh-CN, fr-FR, ja-JP]
-  max_per_locale: 4000         # 每个客户端（语言）最多训多少条
-  max_eval: 3000               # 全局测试集抽样上限（来自 MASSIVE 自带 test split）
-  max_len: 64                  # 语音助手指令都很短
-  n_clients: 4                 # 与 languages 数量一致
+  max_per_locale: 4000
+  max_len: 128
+  n_clients: 4
+  source: ${PROJECT_DATA_ROOT}/raw/massive/1.1/data
+  version: '1.1'
   split: {method: domain, seed: 0}
-  local_eval_fraction: 0.1
-
 fed:
   mode: federated
-  strategy: fedavg             # 可换 fedavgm / fedprox；低资源语言受益分析时很有用
-  fedprox_mu: 0.01
-  upload_bits: null            # 8 或 4 = 上传量化 + 误差反馈（通信层实验）
+  strategy: fedavg
+  upload_bits: null
   rounds: 10
   participation: 1.0
   local_batch_size: 32
+  gradient_accumulation_steps: 1
   local_epochs: 1
-
 optim:
-  lr: 0.0005
+  lr: 0.0001
   weight_decay: 0.0
+  betas: [0.9, 0.999]
+  eps: 1.0e-8
   grad_clip: 1.0
-
 eval:
   batch_size: 64
-  save_every_rounds: 2
-
+  save_every_rounds: 1
+  generate: false
+  generation_per_category: 30
+  max_new_tokens: 512
+  generation_manifest: ${PROJECT_DATA_ROOT}/manifests/dolly_generation_v1.json
 experiment:
-  seeds: [42, 43, 44]          # run via scripts/run_seeds.py; data seed remains fixed
+  seeds: [42, 43, 44]

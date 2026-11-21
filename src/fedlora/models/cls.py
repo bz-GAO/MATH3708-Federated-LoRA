@@ -14,7 +14,7 @@ class ClsModel(torch.nn.Module):
 
     def forward(self, input_ids, attention_mask=None, **kw):
         out = self.backbone(input_ids=input_ids, attention_mask=attention_mask,
-                            output_hidden_states=True)
+                            output_hidden_states=True, use_cache=False)
         h = out.hidden_states[-1]                       # (B, L, H)
         last = attention_mask.sum(1) - 1                # 每条序列最后一个非 pad 位置
         h_last = h[torch.arange(h.size(0), device=h.device), last]

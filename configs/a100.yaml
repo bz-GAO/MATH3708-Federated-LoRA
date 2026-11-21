@@ -1,51 +1,55 @@
-# 当前实现配方 A：Dolly；尚未完整同步 plan_v1，不直接作为新版主表配置
-# 本服务器入口：bash scripts/server.sh train dolly；GPU/缓存预设见 .env.example
+# plan_v1 主线配置；本地路径由 .env 提供，真实训练前先完成数据准备和 GPU gate。
 seed: 42
 device: cuda
-output_dir: outputs/a100
-autocast: bfloat16             # 模型本体以 fp32 加载，forward 用 bf16 混合精度
-
+output_dir: outputs/dolly
+checkpoint_dir: ${MODEL_SAVE_ROOT}
+autocast: bfloat16
 model:
-  name: Qwen/Qwen2.5-0.5B            # 旧底座；新版计划为 Qwen2-0.5B-Instruct，待统一实施
-  attn_implementation: eager         # 想开 flash_attention_2 改这里（需 pip install flash-attn）
-  load_in_4bit: false                # 显存吃紧时改 true（需 bitsandbytes>=0.43）
+  name: Qwen/Qwen2-0.5B-Instruct
+  local_path: ${PRETRAINED_MODEL_DIR}
+  revision: c540970f9e29518b1d8f06ab8b24cba66ad77b6d
+  local_files_only: true
+  download_manifest: ${PROJECT_DATA_ROOT}/manifests/download_manifest.json
+  attn_implementation: eager
+  load_in_4bit: false
   lora:
     r: 16
     alpha: 32
     dropout: 0.05
-    use_dora: false              # 改 true = DoRA（Liu et al. 2024，peft 原生），一行开关的对比实验
     target_modules: [q_proj, k_proj, v_proj, o_proj]
-
 data:
-  seed: 42                    # fixed split, independent of training seed
-  task: dolly                  # 主线数据集（生成式指令微调，按 8 个 category 切客户端）
-  mask_prompt: true            # 只对回答部分算 loss（配方改进）；设 false 做消融
-  max_len: 512
-  eval_fraction: 0.05          # 全局测试集占比
-  n_clients: 8                 # 与 Dolly 的 8 个 category 对齐
-  split: {method: domain, seed: 0}   # domain=按领域切客户端；dirichlet=按类别比例非均匀划分
-  local_eval_fraction: 0.1     # 每个客户端训练池留出的验证集占比
-
+  task: dolly
+  seed: 42
+  prepared_path: ${PROJECT_DATA_ROOT}/processed/dolly_v1.json
+  mask_prompt: true
+  max_len: 2048
+  eval_fraction: 0.1
+  local_eval_fraction: 0.1
+  n_clients: 8
+  source: ${PROJECT_DATA_ROOT}/raw/dolly/databricks-dolly-15k.jsonl
+  revision: bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a
+  split: {method: domain, seed: 0}
 fed:
-  mode: federated              # 三种模式各跑一遍 = 主表三行，见 README
-  strategy: fedavg             # fedavg | fedavgm（服务器动量）| fedprox（近端项）
-  momentum_beta: 0.9           # fedavgm：服务器动量系数
-  server_lr: 1.0               # fedavgm：服务器学习率
-  fedprox_mu: 0.01             # fedprox 的近端项系数
-  upload_bits: null            # 通信层实验：8 或 4 = 上传量化 + 误差反馈；null = 不压缩
+  mode: federated
+  strategy: fedavg
+  upload_bits: null
   rounds: 10
-  participation: 1.0           # 0~1；<1 时每轮随机抽部分客户端（部分参与实验）
-  local_batch_size: 8
+  participation: 1.0
+  local_batch_size: 4
+  gradient_accumulation_steps: 4
   local_epochs: 1
-
 optim:
-  lr: 0.0002
+  lr: 0.00005
   weight_decay: 0.0
+  betas: [0.9, 0.999]
+  eps: 1.0e-8
   grad_clip: 1.0
-
 eval:
-  batch_size: 16
-  save_every_rounds: 2
-
+  batch_size: 4
+  save_every_rounds: 1
+  generate: false
+  generation_per_category: 30
+  max_new_tokens: 512
+  generation_manifest: ${PROJECT_DATA_ROOT}/manifests/dolly_generation_v1.json
 experiment:
-  seeds: [42, 43, 44]          # run via scripts/run_seeds.py; data seed remains fixed
+  seeds: [42, 43, 44]

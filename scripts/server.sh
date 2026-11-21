@@ -14,7 +14,7 @@ if [[ ${1:-} == --dry-run ]]; then dry_run=true; shift; fi
 action=${1:-check}
 if (( $# )); then shift; fi
 case "$action" in
-  train|seeds)
+  prepare|evaluate|gate|train|seeds)
     task=${1:-}
     case "$task" in
       dolly) config=configs/a100.yaml; gpu=$DOLLY_GPU ;;
@@ -28,6 +28,10 @@ case "$action" in
     fi
     entry=scripts/train.py
     if [[ $action == seeds ]]; then entry=scripts/run_seeds.py; fi
+    if [[ $action == gate ]]; then entry=scripts/gate.py; fi
+    if [[ $action == prepare ]]; then entry=scripts/prepare_data.py; fi
+    if [[ $action == evaluate ]]; then entry=scripts/evaluate.py; fi
+    if [[ $action == prepare ]]; then gpu=; fi
     command=(env -u PYTHONPATH -u PYTHONHOME CUDA_VISIBLE_DEVICES="$gpu" "$PYTHON" -u "$entry" --config "$config" "$@")
     ;;
   smoke)
@@ -41,7 +45,7 @@ case "$action" in
     command=(env -u PYTHONPATH -u PYTHONHOME CUDA_VISIBLE_DEVICES= "$PYTHON" -)
     ;;
   *)
-    echo 'Usage: bash scripts/server.sh [--dry-run] {check|test|smoke|train TASK|seeds TASK} [arguments]' >&2
+    echo 'Usage: bash scripts/server.sh [--dry-run] {check|test|smoke|prepare TASK|evaluate TASK|gate TASK|train TASK|seeds TASK} [arguments]' >&2
     exit 2
     ;;
 esac

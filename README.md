@@ -4,6 +4,7 @@
 
 ## 当前执行依据
 
+- [开题报告 PDF](proposal.pdf) · [Markdown 源稿](docs/proposal.md)
 - [新版计划 PDF](plan_v1.pdf)：开始真实实验前的完整执行计划。
 - [计划源稿](docs/plan_v1.md)：默认参数、实施缺口、运行顺序与交付要求。
 - [服务器操作](docs/SERVER_GUIDE.md)：本机环境、入口和复验方式。
@@ -12,9 +13,9 @@
 
 ## 当前状态
 
-独立 `.venv` 已建立；已有 38 项离线测试及 CPU 微型模型冒烟通过。数据/模型存储目录与本地链接已准备。没有启动真实 GPU 训练，真实数据加载及训练收益尚未验证。
+独立 `.venv` 已建立；53 项离线测试通过，包含梯度累积与精确轮次恢复。主模型、Dolly、MASSIVE 1.1 已下载，规则筛选及真实模型两任务 CPU 单步检查通过。真实 GPU 已完成两任务 BF16 联邦/集中式小预算 gate、少量生成及 CUDA 轮次恢复对照；正式预算下的显存/吞吐与实验收益仍待验证。最新报告入口见交接状态。
 
-**计划已整理，代码尚未完整同步。** 新计划主模型是 Qwen2-0.5B-Instruct；Dolly 八任务客户端，MASSIVE 英/中/法/日四语言客户端。现有 YAML 已同步四语言，其余如底座、长度、学习率和梯度累积等仍需按计划实施，不能直接用旧配方跑新版主表。
+**代码和配置已对齐 plan_v1。** 主模型为 Qwen2-0.5B-Instruct；Dolly 八任务客户端，MASSIVE 英/中/法/日四语言客户端。支持离线数据准备、未微调/检查点评价、联邦/集中式训练、独立检查点根和完整轮次恢复。生成与匿名评分材料入口已提供，实际 LLM 审核/评分尚未执行。
 
 主表是未微调底座、联邦 LoRA 与集中式 LoRA；本地独训作为后续消融。两任务独立运行。质量和成本按实际结果分别呈现，不预设联邦全面胜出。
 
@@ -26,10 +27,10 @@
 bash scripts/server.sh check
 bash scripts/server.sh test
 bash scripts/server.sh smoke
-bash scripts/server.sh --dry-run train dolly
+bash scripts/server.sh --dry-run gate dolly
 ```
 
-入口固定使用项目 `.venv/bin/python`，可用 `PYTHON` 显式选择其他独立解释器。test/smoke 隐藏 GPU、禁用 Hub 联网；train/seeds 是真实运行入口，仅在实现同步和资源检查通过后使用。
+入口固定使用项目 `.venv/bin/python`，可用 `PYTHON` 显式选择其他独立解释器。test/smoke 隐藏 GPU、禁用 Hub 联网；prepare 是不加载权重的 CPU 数据准备；gate/evaluate/train/seeds 是真实模型入口，仅在资源检查通过后使用。
 
 ## 依赖与文件
 

@@ -55,7 +55,7 @@ def inline(text):
     return "".join(out)
 
 
-def build(source, output, font_path):
+def build(source, output, font_path, *, proposal=False):
     pdfmetrics.registerFont(TTFont("PlanCJK", str(font_path)))
     pdfmetrics.registerFontFamily("PlanCJK", normal="PlanCJK", bold="PlanCJK")
     pdfmetrics.registerFont(TTFont("PlanLatin", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
@@ -81,6 +81,8 @@ def build(source, output, font_path):
     content_width = width - 2 * margin
     story = []
     lines = source.read_text(encoding="utf-8").splitlines()
+    date_match = re.search(r"\b\d{4}-\d{2}-\d{2}\b", "\n".join(lines[:5]))
+    document_date = date_match.group(0) if date_match else ""
     i = 0
     while i < len(lines):
         line = lines[i].strip()
@@ -148,13 +150,14 @@ def build(source, output, font_path):
         canvas.saveState()
         canvas.setFont("PlanLatin", 7.5)
         canvas.setFillColor(colors.HexColor("#6c8090"))
-        canvas.drawString(margin, height - 27, "MATH3708 / FEDERATED LoRA / EXECUTION PLAN v1")
-        canvas.drawRightString(width - margin, height - 27, "2026-11-09")
+        header = "MATH 3708 / TOPIC 20 / RESEARCH PROPOSAL" if proposal else "MATH3708 / FEDERATED LoRA / EXECUTION PLAN v1"
+        canvas.drawString(margin, height - 27, header)
+        canvas.drawRightString(width - margin, height - 27, document_date)
         canvas.setStrokeColor(colors.HexColor("#d7e3e8"))
         canvas.line(margin, height - 37, width - margin, height - 37)
         canvas.line(margin, 34, width - margin, 34)
         canvas.setFont("PlanCJK", 7.5)
-        canvas.drawString(margin, 21, "执行前规划 · 未实测项目以正文标注为准")
+        canvas.drawString(margin, 21, "课程开题报告" if proposal else "执行前规划 · 未实测项目以正文标注为准")
         canvas.setFont("PlanLatin", 7.5)
         canvas.drawRightString(width - margin, 21, str(doc.page))
         canvas.restoreState()
@@ -162,7 +165,8 @@ def build(source, output, font_path):
     output.parent.mkdir(parents=True, exist_ok=True)
     doc = SimpleDocTemplate(str(output), pagesize=A4, leftMargin=margin,
                             rightMargin=margin, topMargin=52, bottomMargin=47,
-                            title="联邦 LoRA 实验执行计划 v1", author="MATH3708 project")
+                            title="异质客户端上的联邦 LoRA · 开题报告" if proposal else "联邦 LoRA 实验执行计划 v1",
+                            author="MATH3708 project")
     doc.build(story, onFirstPage=page, onLaterPages=page)
 
 
@@ -170,10 +174,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=ROOT / "docs/plan_v1.md")
     parser.add_argument("--output", type=Path, default=ROOT / "plan_v1.pdf")
+    parser.add_argument("--proposal", action="store_true", help="Use the course proposal header and PDF metadata")
     parser.add_argument("--font", type=Path,
                         default=Path("/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"))
     args = parser.parse_args()
-    build(args.source, args.output, args.font)
+    build(args.source, args.output, args.font, proposal=args.proposal)
     print(args.output)
 
 

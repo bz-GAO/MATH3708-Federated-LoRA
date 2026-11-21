@@ -21,17 +21,19 @@ def evaluate(model, examples, pad_id, device, batch_size, autocast_dtype=None):
             if batch["labels"].dim() == 1:
                 logits = model(input_ids=batch["input_ids"],
                                attention_mask=batch["attention_mask"])
-                loss = torch.nn.functional.cross_entropy(logits, batch["labels"])
+                loss = torch.nn.functional.cross_entropy(logits.float(), batch["labels"])
                 correct += int((logits.argmax(-1) == batch["labels"]).sum())
                 n = len(batch["labels"])
             else:
                 out = model(input_ids=batch["input_ids"],
                             attention_mask=batch["attention_mask"],
-                            labels=batch["labels"])
+                            labels=batch["labels"], use_cache=False)
                 loss = out.loss
                 n = int((batch["labels"][:, 1:] != -100).sum())
                 if n == 0:
                     raise ValueError("No supervised next-token targets in evaluation batch")
+        if not torch.isfinite(loss):
+            raise FloatingPointError("Non-finite evaluation loss")
         total_loss += loss.item() * n
         total_n += n
     avg = total_loss / max(total_n, 1)

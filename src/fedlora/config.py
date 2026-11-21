@@ -1,12 +1,14 @@
 """配置加载：YAML + 命令行点号覆盖。"""
 import copy
+import os
+import re
 
 import yaml
 
 
 def load_config(path):
     with open(path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+        return expand_environment(yaml.safe_load(f) or {})
 
 
 def deep_update(base, updates):
@@ -37,3 +39,17 @@ def parse_dot_overrides(pairs):
             node = node.setdefault(p, {})
         node[parts[-1]] = value
     return out
+
+
+def expand_environment(value):
+    """Expand machine-local paths without embedding them in tracked YAML."""
+    if isinstance(value, dict):
+        return {k: expand_environment(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [expand_environment(v) for v in value]
+    if isinstance(value, str):
+        result = os.path.expandvars(value)
+        if re.search(r"\$\{[^}]+\}", result):
+            raise ValueError(f"Unset environment variable in {value!r}; source .env first")
+        return result
+    return value

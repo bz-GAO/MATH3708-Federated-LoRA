@@ -28,7 +28,7 @@ def main():
         run(c)
         result=json.loads((Path(c['output_dir'])/'final_test.json').read_text(encoding='utf-8'))
         scores={}
-        for metric in ('loss','accuracy','ppl'):
+        for metric in ('loss','accuracy','macro_accuracy','ppl'):
             values=[x[metric] for x in result['clients'].values() if metric in x]
             if values:
                 scores['mean_client_'+metric]=statistics.mean(values)
