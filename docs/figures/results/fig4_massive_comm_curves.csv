@@ -1,0 +1,41 @@
+method,round,cumulative_upload_mb,val_macro_acc,val_loss
+Int8 + EF (upload_bits=8),1,8.869,22.4791,3.5397
+Int8 + EF (upload_bits=8),2,17.738,70.5239,1.1035
+Int8 + EF (upload_bits=8),3,26.607,78.1112,0.8225
+Int8 + EF (upload_bits=8),4,35.476,80.7919,0.7248
+Int8 + EF (upload_bits=8),5,44.344,81.3945,0.7036
+Int8 + EF (upload_bits=8),6,53.213,82.5135,0.6796
+Int8 + EF (upload_bits=8),7,62.082,82.9439,0.6874
+Int8 + EF (upload_bits=8),8,70.951,82.9316,0.6952
+Int8 + EF (upload_bits=8),9,79.82,83.2636,0.7164
+Int8 + EF (upload_bits=8),10,88.689,83.0177,0.7582
+FFA-LoRA (freeze A),1,13.443,14.0802,4.4828
+FFA-LoRA (freeze A),2,26.886,55.9641,1.6783
+FFA-LoRA (freeze A),3,40.329,71.5568,1.06
+FFA-LoRA (freeze A),4,53.772,76.9183,0.8606
+FFA-LoRA (freeze A),5,67.215,79.2056,0.7775
+FFA-LoRA (freeze A),6,80.658,80.8165,0.7299
+FFA-LoRA (freeze A),7,94.102,81.7019,0.7061
+FFA-LoRA (freeze A),8,107.545,81.6527,0.7038
+FFA-LoRA (freeze A),9,120.988,81.9479,0.7074
+FFA-LoRA (freeze A),10,134.431,82.5381,0.7121
+FedAvg (FP32 LoRA),1,35.463,22.4668,3.5402
+FedAvg (FP32 LoRA),2,70.926,70.4993,1.102
+FedAvg (FP32 LoRA),3,106.39,78.1727,0.8212
+FedAvg (FP32 LoRA),4,141.853,80.7796,0.7235
+FedAvg (FP32 LoRA),5,177.316,81.5298,0.7027
+FedAvg (FP32 LoRA),6,212.779,82.4643,0.6805
+FedAvg (FP32 LoRA),7,248.242,82.9562,0.6878
+FedAvg (FP32 LoRA),8,283.705,82.8824,0.6926
+FedAvg (FP32 LoRA),9,319.169,83.2391,0.7162
+FedAvg (FP32 LoRA),10,354.632,83.0792,0.7525
+FedProx (mu=0.01),1,35.463,22.0118,3.5967
+FedProx (mu=0.01),2,70.926,69.9459,1.1202
+FedProx (mu=0.01),3,106.39,78.0743,0.8273
+FedProx (mu=0.01),4,141.853,80.669,0.7254
+FedProx (mu=0.01),5,177.316,81.3945,0.7016
+FedProx (mu=0.01),6,212.779,82.4152,0.6798
+FedProx (mu=0.01),7,248.242,82.7226,0.6863
+FedProx (mu=0.01),8,283.705,82.7595,0.6895
+FedProx (mu=0.01),9,319.169,83.0792,0.7107
+FedProx (mu=0.01),10,354.632,83.0423,0.7435

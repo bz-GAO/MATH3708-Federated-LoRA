@@ -1,0 +1,5 @@
+method,upload_mb,download_mb,total_comm_mb,test_macro_acc,test_loss
+Int8 + EF (upload_bits=8),88.69,354.63,443.32,83.23,0.7491
+FedAvg (FP32 LoRA),354.63,354.63,709.26,83.356,0.75
+FedProx (mu=0.01),354.63,354.63,709.26,83.095,0.7396
+FFA-LoRA (freeze A),134.43,134.43,268.86,82.616,0.6979

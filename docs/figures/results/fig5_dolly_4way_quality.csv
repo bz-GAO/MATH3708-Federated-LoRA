@@ -1,0 +1,10 @@
+category,baseline_0_6,local_only_0_6,federated_0_6,centralized_0_6
+information_extraction,2.9667,3.7333,4.4333,4.2
+classification,2.7,3.7333,3.8667,3.7
+general_qa,3.8667,4.1667,4.3,3.5
+closed_qa,3.4,3.4,3.7333,4.0
+summarization,3.6667,3.8333,3.5333,4.0667
+creative_writing,3.0333,2.9667,3.3667,2.8667
+brainstorming,2.8333,3.3,3.2333,2.8
+open_qa,2.4667,3.3667,3.1333,2.5333
+overall,3.1167,3.5625,3.7,3.4583
