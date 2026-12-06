@@ -1,0 +1,216 @@
+% Compile twice with XeLaTeX. Requires a TeX distribution with ctex and Fandol.
+\documentclass[11pt,a4paper,UTF8,fontset=fandol]{ctexart}
+\usepackage[a4paper,left=24mm,right=24mm,top=20mm,bottom=20mm]{geometry}
+\usepackage{booktabs,tabularx,array,graphicx,amsmath,amssymb,hyperref,enumitem}
+\hypersetup{hidelinks,pdftitle={异质客户端上的联邦 LoRA 微调：实验方案与论文框架 v2},pdfauthor={第9组}}
+\ctexset{
+  section={format=\large\bfseries,beforeskip=1.2ex,afterskip=.55ex},
+  subsection={format=\normalsize\bfseries,beforeskip=.8ex,afterskip=.3ex}
+}
+\setlength{\parskip}{.32em}
+\linespread{1.12}
+\raggedbottom
+\renewcommand{\refname}{参考文献}
+
+\begin{document}
+\pagestyle{plain}
+
+\begin{center}
+{\small MATH 3708 Big Data Analytics \enspace $\cdot$ \enspace 实验方案与论文框架 v2（题目 20）\par}
+\vspace{.7em}
+{\LARGE\bfseries 异质客户端上的联邦 LoRA 微调\par}
+\vspace{.35em}
+{\large 三幕实证设计、阶段成果与端侧落地辨析\par}
+\vspace{.6em}
+{第9组 \enspace $\cdot$ \enspace 2026-12-03\par}
+\end{center}
+
+\section{研究定位与三幕实验框架}
+
+\textbf{部署场景与研究问题。} 本研究主要面向 \textbf{Cross-Silo（跨机构/跨区域业务节点）} 轻量大模型协同微调场景：$K$ 个稳定节点各自持有数千条私有文本，受合规与隐私约束原始数据不可离境；同时，所考察的低秩适配与压缩方法天然可扩展至大规模移动/边缘端（Cross-Device）\cite{fedlora_survey,fedllm_survey}。即便是 0.5B 级轻量模型，全参数联邦微调每端每轮仍需同步约 2\,GB 参数，通信瓶颈突出。本项目递进回答三个实证问题：（1）\textbf{范式可行性}：数据不出本地且仅交换 LoRA 参数时，联邦微调能否显著超越本地独训，并追平理想化的集中式上限？（2）\textbf{扩展优化}：量化压缩、结构变体与抗漂移策略能否进一步改进质量--通信权衡？（3）\textbf{底座边界与端侧落地}：核心规律在 0.135B--2.6B 跨架构底座上的适用边界何在，与最新手机端侧 AI 生态如何衔接？
+
+\textbf{三段式独立呈现结构。} 为避免主线与扩展混杂，本研究将全部 27 组 GPU 实验拆分为相互递进的\textbf{三幕}独立呈现：
+\begin{enumerate}[leftmargin=1.6em,itemsep=.15em,topsep=.18em]
+\item \textbf{第一幕：主线范式验证（Method Validation）}——固定主底座 \texttt{Qwen2-0.5B-Instruct} \cite{qwen2}，在 MASSIVE 1.1（语言异质）与 Dolly-15k（任务异质）双基准上，将标准联邦 LoRA（\texttt{FedAvg} \cite{fedavg}）置于「本地独训（下界）--集中式（上限）--全参联邦（成本参照）」坐标系中验证大方向；
+\item \textbf{第二幕：进阶扩展优化（Further Extensions）}——在大方向成立后，独立考察 \texttt{Int8+EF} \cite{ef}、\texttt{FFA-LoRA} \cite{ffa} 与 \texttt{FedProx} \cite{fedprox} 三类扩展配置的质量--通信 Pareto 权衡；
+\item \textbf{第三幕：边界分析与端侧落地辨析（Boundary \& Practicality）}——跨 4 大架构家族 5 款开源底座（\texttt{SmolLM2-135M} \cite{smollm2} 至 \texttt{Gemma-2-2B} \cite{gemma2}）标定弱先验下限与 1B--2B 端侧可行性，并结合 2025--2026 工业界最新端侧与联邦系统先例给出工程建议。
+\end{enumerate}
+
+\section{方法原理、数据设计与统一协议}
+
+\textbf{低秩适配与四方范式。} 冻结预训练底座权重 $W_0$，仅在各 Transformer 层注意力投影（\texttt{q, k, v, o\_proj}）加入 LoRA 旁路 $W = W_0 + \frac{\alpha}{r}BA$（统一 $r=16, \alpha=32, \text{dropout}=0.05$）\cite{lora}。在 \texttt{Qwen2-0.5B}（4.94 亿参数）上，Dolly 仅训 216 万参数（0.44\%，单份 8.65\,MB），MASSIVE 含 60 维分类头共 222 万参数（0.45\%，单份 8.87\,MB）。系统对照：（1）\textbf{未微调底座}（MASSIVE 分类头随机初始化，仅作零训练校验）；（2）\textbf{本地独训}（各端孤立训练 10 轮，零通信）；（3）\textbf{集中式 LoRA}（原始文本一次性汇集，同等总样本访问量）；（4）\textbf{联邦 LoRA（\texttt{FedAvg}）}（每轮按「广播 $\to$ 本地 1 epoch $\to$ 上传增量 $\Delta_k^{(t)}$ $\to$ 样本加权聚合 $\theta^{(t+1)}=\theta^{(t)}+\sum_k \frac{n_k}{N}\Delta_k^{(t)}$」迭代 10 轮）。此外，已有研究指出分别平均 $A, B$ 因子与平均其乘积存在聚合偏差 \cite{fedex}，本框架在第二幕以 \texttt{FFA-LoRA} \cite{ffa} 专门检验冻结 $A$ 的消除效果。
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{21mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \textbf{Dolly-15k（指令生成）\cite{dolly}} & \textbf{MASSIVE 1.1（意图分类）\cite{massive}} \\
+\midrule
+异质性与划分 & 8 类自然任务构成 8 客户端，保留 5.28$\times$ 样本量不平衡（575--3,027 条）。 & 英/中/法/日 4 客户端，每语封顶 4,000 条（数量均衡），共享 60 类意图标签。 \\
+清洗与规模 & 去重与超长过滤后留 14,961 条（\texttt{12,127/1,343/1,491}，seed=42 切分）。 & 严守官方切分，留 36,028 条（\texttt{16,000/8,132/11,896}）。 \\
+监督与评测 & 仅对回答 token 计交叉熵（\texttt{max\_len=2048}）；测 Loss/PPL + 240 题匿名盲评 \cite{judge}。 & 分类交叉熵（\texttt{max\_len=128}）；测四语言宏平均准确率与逐语准确率。 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{硬件协议与通信三层口径。} 全部实验运行于 AutoDL 单卡 RTX 4080 SUPER（32\,GB，BF16 前向 + FP32 参数/优化器，53 项离线单测全通过）；Dolly 采用数学等价配置（\texttt{bs=2, accum=8, sdpa}，峰值显存 17.8\,GB）。两任务均固定 10 轮全参与、不做早停挑轮。通信核算严格区分：（1）\textbf{单端单轮载荷}（瞬时带宽门槛）；（2）\textbf{累计总上下行载荷}（集中式计一次性文本上传与最终适配器下发）；（3）\textbf{排除项}（不含 TCP/TLS 报头，一次性底座分发单列）。集中式字节数虽小但以隐私文本离境为代价；相对全参联邦，LoRA 压缩 \textbf{99.5\%（$\sim$223$\times$）}，在节点数与模型规模外推时具有决定性价值。
+
+\section{第一幕：主线范式验证（Qwen2-0.5B 双任务对照）}
+
+配套全部可视化图表（\texttt{fig1}--\texttt{fig6}）汇总于 \texttt{results\_summary.pdf}。本幕在固定主底座上完成双任务夹击验证：
+
+\subsection{MASSIVE 1.1 语言异质主线（3 种子，11,896 条官方测试集）}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.20}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{实验大方案（MASSIVE）} & \textbf{宏平均准确率 $\uparrow$} & \textbf{Test Loss $\downarrow$} & \textbf{en / zh / fr / ja} & \textbf{累计上行 $\downarrow$} & \textbf{累计下行 $\downarrow$} & \textbf{参照定位} \\
+\midrule
+未微调（随机头, s42） & 1.51\% & 11.303 & 1.3 / 1.4 / 1.0 / 2.4\% & 0 & 0 & 零训练校验 \\
+本地独训 (\texttt{local\_only}, s42) & 80.03\% & 1.380$^*$ & 82.9 / 79.2 / 78.7 / 79.3\% & \textbf{0} & \textbf{0} & 孤立训练下界 \\
+\textbf{联邦 LoRA (\texttt{FedAvg}, 3 种子)} & \textbf{83.01$\pm$0.49\%} & \textbf{0.762$\pm$0.018} & \textbf{85.3} / 82.6 / 82.2 / \textbf{81.9\%} & 354.6 MB & 354.6 MB & 主线联邦基线 \\
+集中式 LoRA (3 种子) & 83.12$\pm$0.59\% & 1.481$\pm$0.042 & 85.1 / \textbf{83.0} / \textbf{82.9} / 81.5\% & 2.8 MB\,(文本) & 35.5 MB & 无隐私上限 \\
+\bottomrule
+\end{tabular}%
+}
+\end{center}
+
+\textbf{主线结论（判别式任务）：}联邦 LoRA 较 \texttt{local\_only} 四语全胜（$+2.4\%\sim +3.5\%$，无负迁移），3 种子均值与集中式仅差 $0.11\%$（持平），但测试 Loss 仅为集中式一半（$0.762$ vs $1.481$），有效抑制了集中式第 2 轮后的严重过拟合，展现出跨端平均带来的隐式正则优势。
+
+\subsection{Dolly-15k 任务异质主线与 960 条匿名盲评（seed=42）}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.20}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{实验大方案（Dolly-15k）} & \textbf{盲评总分 (0--6) $\uparrow$} & \textbf{指令遵循} & \textbf{正确/忠实} & \textbf{完整/清晰} & \textbf{Test Loss / PPL $\downarrow$} \\
+\midrule
+未微调底座 (\texttt{baseline}) & 3.117 & 1.262 & 0.758 & 1.096 & 2.0982 / 8.151 \\
+本地独训 (\texttt{local\_only}) & 3.563 (+0.446) & \textbf{1.438} & 0.904 & \textbf{1.221} & 8/8 任务 PPL 差于联邦 \\
+\textbf{联邦 LoRA (\texttt{federated})} & \textbf{3.700 (+0.583, \#1)} & 1.421 & \textbf{1.071} & 1.208 & \textbf{2.0010 / 7.396 (8/8 全胜)} \\
+集中式 LoRA (\texttt{centralized}) & 3.458 (+0.342) & 1.354 & 0.954 & 1.150 & 2.0581 / 7.831 \\
+\bottomrule
+\end{tabular}%
+}
+\end{center}
+
+\textbf{主线结论（生成式任务）：}联邦 LoRA 在总分（$3.700$）、核心维\textbf{正确/忠实度}（$1.071$）及全部 8 类任务 PPL 上全面夺冠。跨任务共享显著挽救了小样本与知识密集类（样本最少的 \texttt{creative\_writing} 单干退化至 $2.967$，联邦拉升至 $3.367$；\texttt{information\_extraction} $+0.700$）；集中式第 3 轮后过拟合致开放任务掉分，联邦在 6/8 任务盲评与 8/8 任务 PPL 上胜出集中式。
+
+\newpage
+\section{第二幕：进阶扩展优化（通信压缩与抗漂移探索）}
+
+在第一幕确立联邦 LoRA 大方向可行后，本幕在 MASSIVE（\texttt{Qwen2-0.5B}, \texttt{seed=42}）上独立探索三类扩展配置：（1）\textbf{\texttt{Int8+EF}} \cite{ef}：客户端上传 1 字节 Int8 量化增量并本地累计舍入残差以长期无偏补偿；（2）\textbf{\texttt{FFA-LoRA}} \cite{ffa}：冻结共享初值 $A$ 仅训同步 $B$，既消除聚合偏差，又借 Qwen2 的 GQA 维度不对称性大幅削减双向载荷；（3）\textbf{\texttt{FedProx}}（$\mu=0.01$）\cite{fedprox}：加入近端惩罚 $\frac{\mu}{2}\|\theta-\theta^{(t)}\|_2^2$ 检验低秩设定下额外抗漂移的必要性。
+
+\begin{center}
+\renewcommand{\arraystretch}{1.20}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{扩展配置（对标 s42 \texttt{FedAvg}）} & \textbf{宏平均 $\uparrow$} & \textbf{较基线} & \textbf{Test Loss $\downarrow$} & \textbf{累计上行 $\downarrow$} & \textbf{累计下行 $\downarrow$} & \textbf{核心工程结论} \\
+\midrule
+基线：\texttt{FedAvg} (FP32 LoRA) & \textbf{83.36\%} & --- & 0.7500 & 354.6 MB & 354.6 MB & 简单稳健的标准基线 \\
+\textbf{\texttt{Int8 + EF}} (\texttt{upload\_bits=8}) & \textbf{83.23\%} & \textbf{-0.13\%} & 0.7491 & \textbf{88.7 MB} & 354.6 MB & 上行省 75\%、近零损（上行最优） \\
+\textbf{\texttt{FFA-LoRA}} (\texttt{lora.ffa=true}) & 82.62\% & -0.74\% & \textbf{0.6979} & \textbf{134.4 MB} & \textbf{134.4 MB} & 双向省 62.1\%、全场最低 Loss \\
+\texttt{FedProx} ($\mu=0.01$) & 83.10\% & -0.26\% & 0.7396 & 354.6 MB & 354.6 MB & 低秩 LoRA 已抑制漂移，收益有限 \\
+\bottomrule
+\end{tabular}%
+}
+\end{center}
+
+\textbf{扩展结论：}\texttt{Int8+EF} 是上行受限场景的 Pareto 最优解（4$\times$ 压缩、掉点仅 $0.13\%$）；\texttt{FFA-LoRA} 在双向受限场景兼具 62.1\% 双向压缩与最低测试 Loss；\texttt{FedProx} 未带来精度增益，表明冻结底座配合低秩 LoRA 本身已具强抗漂移能力，简单 \texttt{FedAvg} 足够稳健。
+
+\section{第三幕：边界分析与工业界端侧落地辨析}
+
+\subsection{跨模型底座尺度谱与「先验敏感性」下限（MASSIVE，seed=42）}
+
+受限于商业手机内置模型（如 Apple AFM、Gemini Nano）闭源及单卡算力约束，本研究在\textbf{开源可获取与计算资源限制范围内}，选用覆盖 0.135B--2.6B、且面向移动端生态发布的代表性开源底座（含最新代际 \texttt{Qwen3-0.6B}、适配骁龙/天玑/Arm 的 \texttt{Llama-3.2-1B}、以及与 Gemini 同源技术路线并官方适配 Android/iOS 端侧 LiteRT 推理生态的 \texttt{Gemma-2-2B}，另以 \texttt{SmolLM2-135M} 作弱先验边界反例）验证尺度律：
+
+\begin{center}
+\renewcommand{\arraystretch}{1.20}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{开源底座模型（架构 / 量级）} & \textbf{联邦 $\uparrow$} & \textbf{集中式 $\uparrow$} & \textbf{联邦$-$集中式} & \textbf{Loss (联/集) $\downarrow$} & \textbf{en$-$ja 极差} & \textbf{单端单轮上行} \\
+\midrule
+\texttt{SmolLM2-135M} \cite{smollm2} (Llama / 0.135B) & 65.73\% & 75.11\% & \textbf{-9.38\%} & 1.260 / \textbf{0.973} & \textbf{16.90\%} & 7.5 MB \\
+\texttt{Qwen2-0.5B} \cite{qwen2} (Qwen2 / 0.5B) & \textbf{83.36\%} & 82.84\% & +0.52\% & \textbf{0.750} / 1.499 & 3.53\% & 8.9 MB \\
+\texttt{Qwen3-0.6B} \cite{qwen3} (Qwen3 / 0.6B) & 83.52\% & 84.02\% & -0.50\% & \textbf{0.750} / 1.128 & 3.40\% & 18.6 MB \\
+\texttt{Llama-3.2-1B} \cite{llama3} (Llama 3.2 / 1.2B) & \textbf{85.85\%} & 85.64\% & +0.21\% & \textbf{0.598} / 0.985 & 3.06\% & 14.1 MB \\
+\textbf{\texttt{Gemma-2-2B} \cite{gemma2} (Gemma 2 / 2.6B)} & \textbf{87.32\%} & 86.45\% & \textbf{+0.87\% (4 语全胜)} & \textbf{0.675} / 1.116 & \textbf{2.32\%} & 26.1 MB \\
+\bottomrule
+\end{tabular}%
+}
+\end{center}
+
+五底座尺度谱清晰标定了方法边界：（1）在 $\ge 0.5\text{B}$ 全部四款实用端侧底座上，联邦准确率随规模单调攀升（$83.36\% \to 87.32\%$），跨语言极差单调收窄（$3.53\% \to 2.32\%$），均在 $\pm 0.9\%$ 内追平或反超集中式（\texttt{Gemma-2-2B} 四语全胜），并一致复现 33\%--50\% 的 Test Loss 正则优势；（2）为剥离「弱多语言先验」与「底座指令对齐强度」，我们在\textbf{纯英文 Dolly-15k} 上补充了 \texttt{SmolLM2-135M}（720 条盲评）与 \texttt{Llama-3.2-1B}（720 条盲评）对照，与 \texttt{Qwen2-0.5B} 构成三态谱：\texttt{SmolLM2-135M} 联邦（2.242 / PPL 8.568）较未微调（1.788）提升 $+0.454$ 且与集中式（2.350）持平，证实 MASSIVE 退化主因系弱多语言先验；而强指令对齐的 \texttt{Llama-3.2-1B} 零样本起点已达 4.600，经 10 轮 Dolly 训练后虽事实忠实度继续上升（1.288$\to$1.363）且联邦 PPL 锐降至 6.587（优于集中式 7.330），但因模仿 Dolly 简短句式出现风格退化（4.142 联邦 / 4.388 集中式）；（3）2.6B 级 \texttt{Gemma-2-2B} 单端单轮上行实测仅 26.1\,MB（叠加 Int8 约 $\sim$6.5\,MB），印证了端侧 Wi-Fi 增量同步的可行性。
+
+\subsection{工业界端侧部署现状（2025--2026）、联邦先例与系统设计}
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{38mm}>{\raggedright\arraybackslash}p{19mm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{成熟端侧体系} & \textbf{参数规模} & \textbf{最新部署形态与 LoRA 相关实践（2025--2026 公开资料核实）} \\
+\midrule
+Apple Intelligence \cite{apple_int25,apple_fm} & $\sim$3B & iPhone 15 Pro / 16 及后续机型内置；2025 版升级多语言/多模态与 2-bit QAT，并开放 Swift Foundation Models 框架供开发者将自训 LoRA 导出为 \texttt{.fmadapter} 包动态热加载。 \\
+Google Gemini Nano \cite{gemini,android_aicore} & 1.8B--3.25B & 从 Pixel 8（Nano v1）演进至 Pixel 9（Nano v2 多模态）与 Pixel 10（Tensor G5 + Nano v3），通过 Android AICore 系统级托管并原生支持轻量任务 LoRA 适配器热插拔。 \\
+Meta Llama 3.2 / Gemma 2 \cite{llama3,gemma2} & 1B--3B & 面向骁龙/天玑/Arm 手机生态发布的开源端侧代表（本项目实测底座），支持 ExecuTorch 与 LiteRT 量化部署。 \\
+国内手机端侧矩阵 & 1.3B--3B & 小米 MiLM2（0.3B--6B 矩阵，主力 1.3B/2.4B/4B）、vivo 蓝心 BlueLM-3B、荣耀 MagicLM 3B/Nano（由早期 7B 收敛至 3B）。 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{严谨口径辨析与系统设计建议。} 工业界已有大规模生产级端侧联邦语言模型先例——\textbf{Google Gboard} 全部 30+ 多语言端侧预测模型采用联邦学习 + 差分隐私（DP-FTRL）\cite{gboard_fl}，并于 2026 年 10 月在英/日语 Gboard 投产基于\textbf{可信执行环境（TEE）}的外部可验证安全联邦聚合 \cite{gboard_tee}；\textbf{Apple} 亦将联邦学习与差分隐私用于 Siri 与 QuickType 个性化 \cite{apple_fl}。但当前消费级手机\emph{大模型}的 LoRA 落地仍以「云端训好适配器 $\to$ 下发冻结底座热加载」为主，尚未默认回传单用户定制权重（受限于隐私反演风险与端侧反传功耗）。面向未来端侧联邦 LoRA，建议采用两项解耦机制：（1）\textbf{用户侧「上行/下行」双独立开关}（允许用户在纯本地隔离、只读订阅全局更新与夜间 Wi-Fi 双向共建三档间自主授权，叠加 \texttt{Int8+EF} 与差分隐私）；（2）\textbf{端云协同的数据与更新质量筛选}（结合 \texttt{Llama-3.2-1B} 在 Dolly 上全量 SFT 引发风格退化的实证，不仅需在服务端引入准入筛选、分位数裁剪与异常更新过滤以防投毒，更需在上传前对本地用户数据按任务相关性与详尽度做质量过滤，避免低质或风格不匹配的日常文本反向拉低强对齐底座）。
+
+\section{当前进度与结项交付安排}
+
+\begin{itemize}[leftmargin=1.5em,itemsep=.14em,topsep=.16em]
+\item \textbf{已完成}：27 组 GPU 正式实验与 2,400 条 Dolly 匿名盲评全部收官（覆盖三款对照底座）；6 张 300\,DPI 出版级论文图及配套结果汇总（\texttt{results\_summary.pdf}）生成完毕；全部 LoRA 权重归档至 HuggingFace 私有仓库，代码与文档同步至 GitHub。
+\item \textbf{下一步}：按上述三幕结构分工撰写最终课程论文并制作答辩 PPT；有余力时可补充 \texttt{FFA-LoRA + Int8} 组合压缩加分实验。
+\end{itemize}
+
+\begingroup
+\footnotesize
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{22}
+\setlength{\itemsep}{.10em}
+% --- 综述、联邦学习与扩展方法 ---
+\bibitem{fedavg} McMahan et al. \href{https://proceedings.mlr.press/v54/mcmahan17a.html}{Communication-Efficient Learning of Deep Networks from Decentralized Data}. AISTATS, 2017.
+\bibitem{lora} Hu et al. \href{https://arxiv.org/abs/2106.09685}{LoRA: Low-Rank Adaptation of Large Language Models}. ICLR, 2022.
+\bibitem{fedex} Singhal, Ponkshe, and Vepakomma. \href{https://aclanthology.org/2025.acl-long.67/}{FedEx-LoRA: Exact Aggregation for Federated and Efficient Fine-Tuning of Large Language Models}. ACL, 2025.
+\bibitem{ffa} Sun et al. \href{https://arxiv.org/abs/2403.12313}{Improving LoRA in Privacy-Preserving Federated Learning (FFA-LoRA)}. ICLR, 2024.
+\bibitem{fedprox} Li et al. \href{https://arxiv.org/abs/1812.06127}{Federated Optimization in Heterogeneous Networks (FedProx)}. MLSys, 2020.
+\bibitem{ef} Karimireddy et al. \href{https://arxiv.org/abs/1901.09847}{Error Feedback Fixes SignSGD and other Gradient Compression Schemes}. ICML, 2019.
+\bibitem{fedlora_survey} Yang et al. \href{https://arxiv.org/abs/2505.13502}{Federated Low-Rank Adaptation for Foundation Models: A Survey}. arXiv:2505.13502, 2025.
+\bibitem{fedllm_survey} \href{https://arxiv.org/abs/2503.12016}{A Survey on Federated Fine-Tuning of Large Language Models}. arXiv:2503.12016, 2025.
+% --- 基准数据集与评测方法 ---
+\bibitem{dolly} Databricks. \href{https://huggingface.co/datasets/databricks/databricks-dolly-15k}{Free Dolly: Databricks Dolly-15k Dataset}, 2023.
+\bibitem{massive} FitzGerald et al. \href{https://aclanthology.org/2023.acl-long.235/}{MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset with 51 Typologically-Diverse Languages}. ACL, 2023.
+\bibitem{judge} Zheng et al. \href{https://arxiv.org/abs/2306.05685}{Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena}. NeurIPS, 2023.
+% --- 实验所用预训练底座模型 ---
+\bibitem{qwen2} Yang et al. (Qwen Team). \href{https://arxiv.org/abs/2407.10671}{Qwen2 Technical Report}. arXiv:2407.10671, 2024.
+\bibitem{qwen3} Yang et al. (Qwen Team). \href{https://arxiv.org/abs/2505.09388}{Qwen3 Technical Report}. arXiv:2505.09388, 2025.
+\bibitem{smollm2} Allal et al. (HuggingFace). \href{https://arxiv.org/abs/2502.02737}{SmolLM2: When Smol Goes Big --- Data-Centric Training of a Small Language Model}. arXiv:2502.02737, 2025.
+\bibitem{llama3} Grattafiori et al. (Meta AI). \href{https://arxiv.org/abs/2407.21783}{The Llama 3 Herd of Models} (incl. Llama 3.2 Edge Models). arXiv:2407.21783, 2024.
+\bibitem{gemma2} Gemma Team (Google DeepMind). \href{https://arxiv.org/abs/2408.00118}{Gemma 2: Improving Open Language Models at a Practical Size}. arXiv:2408.00118, 2024.
+% --- 工业界成熟端侧系统、产品文档与生产级联邦先例 ---
+\bibitem{apple_int25} Apple Foundation Models Team. \href{https://arxiv.org/abs/2507.13575}{Apple Intelligence Foundation Language Models: Tech Report 2025}. arXiv:2507.13575, 2025.
+\bibitem{apple_fm} Apple Developer Documentation. \href{https://developer.apple.com/documentation/foundationmodels}{Foundation Models Framework \& Adapter Training Toolkit}, 2025.
+\bibitem{gemini} Gemini Team (Google). \href{https://arxiv.org/abs/2312.11805}{Gemini: A Family of Highly Capable Multimodal Models} (incl. Gemini Nano). arXiv:2312.11805, 2023.
+\bibitem{android_aicore} Android Developers. \href{https://developer.android.com/ai/aicore}{Android AICore \& Gemini Nano On-Device LoRA Documentation}, 2025.
+\bibitem{gboard_fl} Xu et al. (Google Research). \href{https://arxiv.org/abs/2305.18465}{Federated Learning of Gboard Language Models with Differential Privacy}. ACL (Industry Track), 2023.
+\bibitem{gboard_tee} Google Research Blog. \href{https://research.google/blog/}{Toward Provably Private Learning from Federated Data (TEE + DP-FTRL for Gboard)}, Oct. 2026.
+\bibitem{apple_fl} Paulik et al. (Apple). \href{https://arxiv.org/abs/2102.08503}{Federated Evaluation and Tuning for On-Device Personalization: System Design \& Applications}. arXiv:2102.08503, 2021.
+\end{thebibliography}
+\endgroup
+
+\end{document}

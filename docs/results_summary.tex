@@ -1,0 +1,208 @@
+% Compile twice with XeLaTeX from docs/ directory.
+\documentclass[10pt,a4paper,UTF8,fontset=fandol]{ctexart}
+\usepackage[a4paper,left=16mm,right=16mm,top=13mm,bottom=14mm]{geometry}
+\usepackage{booktabs,tabularx,array,graphicx,amsmath,amssymb,xcolor,hyperref,enumitem,caption}
+\definecolor{accent}{HTML}{1B4F72}
+\definecolor{subtle}{HTML}{F4F6F8}
+\definecolor{muted}{HTML}{566573}
+\hypersetup{hidelinks,pdftitle={异质客户端上的联邦 LoRA 微调：当前实验结果汇总},pdfauthor={第9组}}
+\ctexset{
+  section={
+    format=\large\bfseries\color{accent},
+    beforeskip=.6ex,
+    afterskip=.35ex
+  }
+}
+\captionsetup{font=footnotesize,labelfont=bf,skip=3pt}
+\setlength{\parskip}{.22em}
+\linespread{1.10}
+\raggedbottom
+\pagestyle{plain}
+
+\begin{document}
+
+% ===== Big Title Header =====
+\begin{center}
+{\footnotesize\color{muted} MATH 3708 Big Data Analytics \enspace $\cdot$ \enspace 题目 20 \enspace $\cdot$ \enspace 组内进度同步版\par}
+\vspace{.35em}
+{\LARGE\bfseries 异质客户端上的联邦 LoRA 微调：实验结果汇总\par}
+\vspace{.25em}
+{\small\color{muted} 三幕实证呈现 \enspace|\enspace 27 组 GPU 实验 \enspace|\enspace 2,400 条盲评 \enspace|\enspace 6 张核心图表 \enspace|\enspace 第9组（2026-12-04）\par}
+\end{center}
+\vspace{-.4em}
+\noindent\rule{\linewidth}{0.7pt}
+\vspace{.25em}
+
+\noindent\colorbox{subtle}{%
+\begin{minipage}{\dimexpr\linewidth-2\fboxsep\relax}
+\footnotesize
+\textbf{三段式结果导览：}全部 27 组 GPU 正式实验已收官（权重归档于 HuggingFace \texttt{bz-GAO/math3708-fedlora-checkpoints}，代码与文档同步至 GitHub \texttt{bz-GAO/MATH3708-Federated-LoRA}）。本文按论文\textbf{三幕逻辑}分节呈现：\textbf{第一幕（P1--P2）}在固定主底座 \texttt{Qwen2-0.5B} 上以 MASSIVE 与 Dolly 双任务完成主线范式验证；\textbf{第二幕（P3）}独立展开通信压缩与异质优化扩展探索；\textbf{第三幕（P4）}跨 4 大架构家族 5 款底座（0.135B$\to$2.6B）标定先验边界与端侧可行性（含 \texttt{SmolLM2-135M} 与 \texttt{Llama-3.2-1B} 纯英文 Dolly 三模型交叉验证）。
+\end{minipage}%
+}
+
+% ============================================================
+\section{第一幕（上）：范式验证 --- MASSIVE 1.1 主线对照（Qwen2-0.5B，3 种子）}
+
+\begin{table}[!ht]
+\centering
+\caption{MASSIVE 1.1 官方测试集（11,896 条，60 类意图）主线大方案对比。$\uparrow$ 越大越好，$\downarrow$ 越小越好。}
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{实验方案} & \textbf{宏平均准确率 $\uparrow$} & \textbf{Test Loss $\downarrow$} & \textbf{en-US} & \textbf{zh-CN} & \textbf{fr-FR} & \textbf{ja-JP} & \textbf{累计上行 $\downarrow$} & \textbf{累计下行 $\downarrow$} \\
+\midrule
+未微调（随机头, s42） & 1.51\% & 11.303 & 1.28\% & 1.41\% & 1.01\% & 2.35\% & 0 & 0 \\
+本地独训 (\texttt{local\_only}, s42) & 80.03\% & 1.380$^*$ & 82.85\% & 79.22\% & 78.72\% & 79.32\% & \textbf{0} & \textbf{0} \\
+\textbf{联邦 LoRA (\texttt{FedAvg}, 3 种子)} & \textbf{83.01$\pm$0.49\%} & \textbf{0.762$\pm$0.018} & \textbf{85.29$\pm$0.46\%} & 82.63$\pm$0.83\% & 82.19$\pm$0.42\% & \textbf{81.94$\pm$0.36\%} & 354.6 MB & 354.6 MB \\
+集中式 LoRA (3 种子) & 83.12$\pm$0.59\% & 1.481$\pm$0.042 & 85.08$\pm$0.83\% & \textbf{82.95$\pm$0.96\%} & \textbf{82.93$\pm$0.62\%} & 81.52$\pm$0.19\% & 2.8 MB\,(文本) & 35.5 MB \\
+\midrule
+\textit{\color{muted}理论参照：全参联邦 (Full-FT)} & \textit{\color{muted}---} & \textit{\color{muted}---} & \textit{\color{muted}---} & \textit{\color{muted}---} & \textit{\color{muted}---} & \textit{\color{muted}---} & \textit{\color{muted}$\sim$79.2 GB} & \textit{\color{muted}$\sim$79.2 GB} \\
+\bottomrule
+\end{tabular}%
+}
+\par\vspace{1.5pt}\scriptsize\raggedright $^*$ \texttt{local\_only} 为四端各自评估平均 Loss；未微调组因 60 类分类头随机初始化，仅作零训练起点校验（理论随机值 $1/60\approx1.67\%$）。
+\end{table}
+
+\vspace{-.4em}
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/results/fig1_massive_dynamics.png}
+\caption{MASSIVE 10 轮验证动态（3 种子均值 $\pm$ 标准差）：联邦 LoRA 准确率零损追平集中式，且全程避免集中式第 2 轮后的过拟合。}
+\end{figure}
+
+\vspace{-.6em}
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/results/fig2_massive_per_language.png}
+\caption{MASSIVE 四语言测试集分组对比：联邦 LoRA 相对本地独训在全部 4 种语言上一致提升 $+2.4\%\sim +3.5\%$，无任何负迁移。}
+\end{figure}
+
+\vspace{-.4em}
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=1pt]
+\footnotesize
+\item \textbf{共享的正迁移}：联邦 LoRA 较 \texttt{local\_only} 四语全胜（同种子 s42 宏平均 $+3.33\%$），且仅同步 0.45\% 参数，较全参联邦节省 \textbf{99.5\%（$\sim$223$\times$）} 通信量。
+\item \textbf{隐式正则优势}：3 种子均值与集中式仅差 $0.11\%$（1 个标准差内持平），但测试 Loss 为集中式一半（$0.762$ vs $1.481$），概率校准显著更稳。
+\end{itemize}
+
+\clearpage
+
+% ============================================================
+\section{第一幕（下）：范式验证 --- Dolly-15k 四方主线与 960 条盲评（Qwen2-0.5B）}
+
+\begin{table}[!ht]
+\centering
+\caption{Dolly-15k 四方主线评测结果（1,491 条测试集 Loss/PPL + 冻结 240 题匿名 LLM-as-a-Judge 盲评，共 960 条打分，\texttt{seed=42}）。}
+\renewcommand{\arraystretch}{1.24}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{方法} & \textbf{盲评总分 (0--6) $\uparrow$} & \textbf{指令遵循 (0--2)} & \textbf{正确/忠实 (0--2)} & \textbf{完整/清晰 (0--2)} & \textbf{Test Loss / PPL $\downarrow$} & \textbf{累计上行 $\downarrow$} \\
+\midrule
+未微调底座 (\texttt{baseline}) & 3.117 & 1.262 & 0.758 & 1.096 & 2.0982 / 8.151 & 0 \\
+本地独训 (\texttt{local\_only}) & 3.563 (+0.446) & \textbf{1.438} & 0.904 & \textbf{1.221} & 8/8 任务逐端 PPL 差于联邦 & \textbf{0} \\
+\textbf{联邦 LoRA (\texttt{federated})} & \textbf{3.700 (+0.583, \#1)} & 1.421 & \textbf{1.071} & 1.208 & \textbf{2.0010 / 7.396 (8/8 全胜)} & 692.1 MB \\
+集中式 LoRA (\texttt{centralized}) & 3.458 (+0.342) & 1.354 & 0.954 & 1.150 & 2.0581 / 7.831 (8/8 差于联邦) & 31.9 MB\,(文本) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/results/fig5_dolly_4way.png}
+\caption{Dolly-15k 四方主线对比：(a) 10 轮验证 Loss 曲线（集中式第 3 轮触底后过拟合，联邦全程平滑单调下降）；(b) 240 题匿名盲评在 8 类任务与总分上的对比（联邦在小样本 \texttt{creative\_writing} 与 \texttt{information\_extraction} 上大幅胜出本地独训）。}
+\end{figure}
+
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=3pt]
+\small
+\item \textbf{全场第一的核心来源（正确与忠实度）}：\texttt{local\_only} 为 8 类任务各训专属适配器，格式与流畅度略高（\texttt{1.438} / \texttt{1.221}），但最核心的\textbf{正确/忠实度}大幅落后联邦（\texttt{0.904} vs \textbf{\texttt{1.071}}），且全部 8 类任务的测试集 PPL 均劣于联邦。
+\item \textbf{小样本正迁移 + 抗过拟合双验证}：样本最少的 \texttt{creative\_writing}（575 条）本地独训出现过拟合退化（$2.967 < 3.033$ 未微调），联邦共享将其拉升至 \textbf{$3.367$（较单干 $+0.400$）}；\texttt{information\_extraction} 较单干跃升 \textbf{$+0.700$}。
+\item \textbf{相对集中式的全面优势}：集中式第 3 轮验证 Loss 触底（$2.0031$）后反弹至 $2.0604$，导致开放类任务掉分；联邦在 8/8 任务 PPL 与 6/8 任务盲评上全面领先集中式（240 题逐题对比：联邦 vs 集中式胜 $37.9\%$ / 平 $31.2\%$ / 负 $30.8\%$；联邦 vs 未微调胜 $43.8\%$ / 平 $29.6\%$ / 负 $26.7\%$）。
+\end{itemize}
+
+\clearpage
+
+% ============================================================
+\section{第二幕：扩展优化 --- 通信压缩与异质优化探索（MASSIVE，seed=42）}
+
+\begin{table}[!ht]
+\centering
+\caption{MASSIVE 进阶扩展配置对比（固定 \texttt{Qwen2-0.5B-Instruct}，\texttt{seed=42}，对标标准 FP32 \texttt{FedAvg}）。}
+\footnotesize
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabularx}{\linewidth}{@{}lccccc>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{扩展配置} & \textbf{宏平均 $\uparrow$} & \textbf{较基线} & \textbf{Test Loss $\downarrow$} & \textbf{累计上行 $\downarrow$} & \textbf{累计下行 $\downarrow$} & \textbf{核心工程结论} \\
+\midrule
+基线：\texttt{FedAvg} (FP32 LoRA) & \textbf{83.36\%} & --- & 0.7500 & 354.6 MB & 354.6 MB & 简单稳健的标准联邦基线 \\
+\textbf{\texttt{Int8 + EF} (\texttt{upload\_bits=8})} & \textbf{83.23\%} & \textbf{-0.13\%} & 0.7491 & \textbf{88.7 MB} & 354.6 MB & \textbf{上行砍 75\%（4$\times$）且几乎零损（上行 Pareto 最优）} \\
+\textbf{\texttt{FFA-LoRA} (\texttt{lora.ffa=true})} & 82.62\% & -0.74\% & \textbf{0.6979} & \textbf{134.4 MB} & \textbf{134.4 MB} & \textbf{上下行双向均省 62.1\%，全场最低 Loss} \\
+\texttt{FedProx} ($\mu=0.01$) & 83.10\% & -0.26\% & 0.7396 & 354.6 MB & 354.6 MB & 冻结底座+LoRA 已抑制漂移，近端项增益有限 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\vspace{-.3em}
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/results/fig3_massive_pareto.png}
+\caption{准确率--累计上行通信量 Pareto 权衡（对数横轴）：\texttt{Int8+EF} 与 \texttt{FFA-LoRA} 在保留高精度的同时将载荷压低至百 MB 级，远优于理论全参联邦（$\sim$79.2 GB）。}
+\end{figure}
+
+\vspace{-.4em}
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/results/fig4_massive_comm_curves.png}
+\caption{通信效率曲线（验证准确率随累计上行载荷变化）：在相同 $\sim$89 MB 上行预算下，\texttt{Int8+EF} 已达 $83.0\%$，而标准 \texttt{FedAvg} 仅 $\sim$75\%。}
+\end{figure}
+
+\vspace{-.2em}
+\begin{itemize}[leftmargin=1.4em,itemsep=1.5pt,topsep=1pt]
+\small
+\item \textbf{按需选型}：若上行带宽受限（如移动/边缘端），\texttt{Int8+EF} 是最优选择（4$\times$ 压缩、掉点仅 $0.13\%$）；若上下行双向受限，\texttt{FFA-LoRA}（利用 Qwen2 GQA 不对称维度）可实现双向省 62.1\% 与全场最低 Loss（$0.6979$）。
+\item \textbf{低秩自稳健性}：\texttt{FedProx} 仅微降 Loss 且准确率未超 \texttt{FedAvg}，说明冻结预训练底座配合低秩 LoRA 本身已有效约束客户端漂移。
+\end{itemize}
+
+\clearpage
+
+% ============================================================
+\section{第三幕：边界分析 --- 跨模型底座尺度谱与先验下限（5 底座 \texorpdfstring{$\times$}{x} 4 家族）}
+
+\begin{table}[!ht]
+\centering
+\caption{跨模型底座敏感性与尺度律验证（MASSIVE 1.1，\texttt{seed=42}，统一 LoRA $r=16$ 与 10 轮协议，横跨 0.135B $\to$ 2.6B）。}
+\renewcommand{\arraystretch}{1.24}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{底座模型} & \textbf{架构 / 量级} & \textbf{联邦宏平均 $\uparrow$} & \textbf{集中式宏平均 $\uparrow$} & \textbf{联邦 $-$ 集中式} & \textbf{Test Loss (联/集) $\downarrow$} & \textbf{联邦 en$-$ja 极差} & \textbf{单端单轮上行} \\
+\midrule
+\texttt{SmolLM2-135M-Instruct}\,(边界反例) & Llama / 0.135B & 65.73\% & 75.11\% & \textbf{-9.38\%} & 1.260 / \textbf{0.973} & \textbf{16.90\%} & 7.5 MB \\
+\texttt{Qwen2-0.5B-Instruct}\,(主线参照) & Qwen2 / 0.5B & \textbf{83.36\%} & 82.84\% & \textbf{+0.52\%} & \textbf{0.750} / 1.499 & 3.53\% & 8.9 MB \\
+\texttt{Qwen3-0.6B} & Qwen3 / 0.6B & 83.52\% & 84.02\% & -0.50\% & \textbf{0.750} / 1.128 & 3.40\% & 18.6 MB \\
+\texttt{Llama-3.2-1B-Instruct}\,(端侧 1B) & Llama 3.2 / 1.2B & \textbf{85.85\%} & 85.64\% & \textbf{+0.21\%} & \textbf{0.598} / 0.985 & 3.06\% & 14.1 MB \\
+\textbf{\texttt{Gemma-2-2B-it}\,(端侧 2B)} & \textbf{Gemma 2 / 2.6B} & \textbf{87.32\%} & 86.45\% & \textbf{+0.87\% (4 语全胜)} & \textbf{0.675} / 1.116 & \textbf{2.32\%} & 26.1 MB \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/results/fig6_cross_model_prior.png}
+\caption{跨模型底座尺度谱：(a) 五款底座联邦 vs 集中式准确率对比，清晰标定 0.135B 弱先验断崖与 $\ge$0.5B 稳健区间；(b) 随模型规模增长，联邦四语言性能同步攀升且跨语言极差从 $16.90\%$ 收窄至 $2.32\%$。}
+\end{figure}
+
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=3pt]
+\small
+\item \textbf{实用端侧量级（$\ge$0.5B）全面稳健}：在 \texttt{Qwen2-0.5B}、\texttt{Qwen3-0.6B}、\texttt{Llama-3.2-1B}、\texttt{Gemma-2-2B} 四款跨架构底座上，联邦准确率单调攀升（$83.36\% \to 87.32\%$），均在 $\pm 0.9\%$ 内追平或反超集中式（\texttt{Gemma-2-2B} 四语全胜 $+0.87\%$），并一致复现 Test Loss 降低 $33\%\sim 50\%$ 的隐式正则优势。
+\item \textbf{纯英文 Dolly 三模型交叉验证（共 2,400 条盲评）}：在纯英文 Dolly-15k 上，\texttt{SmolLM2-135M} 联邦（\textbf{2.242} / PPL 8.568）较未微调（1.788）提升 $+0.454$ 且与集中式（2.350）持平，证实 MASSIVE 退化主因系弱多语言先验；而强指令对齐的 \texttt{Llama-3.2-1B} 零样本已达 \textbf{4.600}，训练 10 轮后虽事实忠实度上升（1.288$\to$1.363）且联邦 PPL 降至 \textbf{6.587}（优于集中式 7.330），但因模仿 Dolly 简短句式导致清晰度回落（4.142 联邦 / 4.388 集中式），直接印证了端侧联邦微调需对用户数据按质量与任务相关性进行筛选过滤的必要性。
+\item \textbf{2B 真实端侧通信量实测落地}：在主流手机端侧量级 \texttt{Gemma-2-2B}（2.6B）上，FP32 LoRA 单端单轮上行实测仅 \textbf{26.1 MB}（若叠加 Int8 压缩约 \textbf{$\sim$6.5 MB}），直接印证了端侧 Wi-Fi 增量同步的工程可行性。
+\end{itemize}
+
+\end{document}

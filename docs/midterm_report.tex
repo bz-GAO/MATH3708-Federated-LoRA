@@ -1,0 +1,174 @@
+% Compile twice with XeLaTeX from docs/ directory. Requires ctex and Fandol.
+\documentclass[11pt,a4paper,UTF8,fontset=fandol]{ctexart}
+\usepackage[a4paper,left=24mm,right=24mm,top=20mm,bottom=20mm]{geometry}
+\usepackage{booktabs,tabularx,array,graphicx,amsmath,amssymb,xurl,hyperref,enumitem,caption,float}
+\hypersetup{hidelinks,pdftitle={异质客户端上的联邦 LoRA 微调：中期报告},pdfauthor={第9组}}
+\ctexset{
+  section={format=\large\bfseries,beforeskip=1.25ex,afterskip=.6ex},
+  subsection={format=\normalsize\bfseries,beforeskip=.85ex,afterskip=.35ex}
+}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlength{\parskip}{.35em}
+\linespread{1.13}
+\raggedbottom
+\renewcommand{\refname}{参考文献}
+
+\begin{document}
+\pagestyle{plain}
+
+\begin{center}
+{\small MATH 3708 Big Data Analytics \enspace $\cdot$ \enspace 课程项目中期报告（题目 20）\par}
+\vspace{.7em}
+{\LARGE\bfseries 异质客户端上的联邦 LoRA 微调\par}
+\vspace{.65em}
+{第9组 \qquad 高郅乔 \quad 何志辛 \quad 张俊雄\par}
+\end{center}
+
+\section{研究问题、动机与方案回顾}
+
+在实际语言模型应用中，不同机构或业务节点往往各自掌握私有文本数据，数据分布既可能因任务类型不同而存在差异，也可能因面向不同语种用户而呈现异质性。受合规与隐私约束，各端原始数据通常无法汇集到中心服务器进行集中式微调；然而若采用全参数联邦学习（如直接对底座权重执行 FedAvg \cite{fedavg}），即便对于 0.5B 级别的轻量语言模型，单端每轮仍需同步约 2\,GB 参数，多轮通信开销难以承受。
+
+低秩适配（LoRA）\cite{lora} 通过冻结预训练权重 $W_0$、仅训练少量低秩旁路矩阵 $W = W_0 + \frac{\alpha}{r}BA$，为「数据不出本地、仅交换轻量适配器」提供了可行路径。本项目围绕异质客户端场景，重点回答三个问题：（1）在不共享原始文本且仅传输 LoRA 参数的前提下，联邦微调能否明显优于各端孤立的本地独训，并在同等训练样本访问量下接近集中式微调上限？（2）总体指标之外，不同语言或不同任务客户端的收益是否均衡，是否存在负迁移或过拟合差异？（3）在统一字节口径下，量化上传、冻结矩阵等通信优化手段能在多大程度上改善质量与通信成本的权衡？
+
+为使结论具有互补性，项目采用双基准实验方案：以 \textbf{MASSIVE 1.1} \cite{massive}（英、中、法、日 4 个语言客户端，每端 4,000 条训练样本，共享 60 类意图标签，11,896 条官方测试集）考察语言异质下的判别式表现；以 \textbf{Dolly-15k} \cite{dolly}（8 类自然指令任务构成 8 个客户端，保留 575 至 3,027 条的样本量不平衡，1,491 条测试集及 240 题匿名盲评 \cite{judge}）考察任务异质下的开放生成能力。主底座选用 \texttt{Qwen2-0.5B-Instruct} \cite{qwen2}，统一在注意力投影层配置秩为 16 的 LoRA（可训练参数占比约 0.44\%--0.45\%），固定 10 轮全参与联邦训练，并将联邦 LoRA 与未微调起点、本地独训（\texttt{local\_only}）及集中式 LoRA 进行严格对照。
+
+\section{当前进度、阶段性成果与预期成果}
+
+\subsection{工程实现与实验进度}
+
+截至中期，项目已完成完整的单机多端联邦模拟与评测代码框架，涵盖数据切分与去重清洗、按有效监督 token 归一化的本地训练、断点续训、三层通信载荷自动核算，以及面向生成任务的匿名 LLM-as-a-Judge 盲评流程；全部 53 项离线单元测试均已通过。在单张 RTX 4080 环境下，我们已完成主底座 \texttt{Qwen2-0.5B-Instruct} 在 MASSIVE 与 Dolly-15k 上的全套主线对照、三项进阶通信与异质优化对比，以及 Llama 架构轻量底座 \texttt{SmolLM2-135M} \cite{smollm2} 上的初步跨架构对照。
+
+为保证实验可复现与组内协作，当前全部训练脚本、配置清单、汇总指标及图表已初步托管于私有 GitHub 仓库（\href{https://github.com/bz-GAO/MATH3708-Federated-LoRA}{\nolinkurl{github.com/bz-GAO/MATH3708-Federated-LoRA}}），各组正式实验产出的 LoRA 适配器权重已初步归档至 HuggingFace 私有模型库（\href{https://huggingface.co/bz-GAO/math3708-fedlora-checkpoints}{\nolinkurl{huggingface.co/bz-GAO/math3708-fedlora-checkpoints}}），两处仓库均预计在项目全部实验与最终报告定稿后统一转为公开。
+
+\subsection{阶段性实证成果}
+
+\textbf{1. MASSIVE 1.1 主线对照（\texttt{Qwen2-0.5B-Instruct}）。} 表~\ref{tab:massive_main} 与图~\ref{fig:massive_dyn} 汇总了 11,896 条官方测试集上的四方对照结果。与各端独立训练（\texttt{local\_only}，80.03\%）相比，联邦 LoRA 在全部四种语言上均取得 $+2.4\%$ 至 $+3.5\%$ 的一致提升，未出现负迁移，且单端每轮仅需同步约 8.87\,MB 参数（相较全参数联邦微调减少约 99.5\% 通信量）。在 3 个随机种子均值上，联邦 LoRA（$83.01\pm0.49\%$）与集中式上限（$83.12\pm0.59\%$）相差仅 $0.11\%$，基本持平；同时，集中式微调在第 2 轮验证损失触底后出现明显过拟合，最终测试损失升至 $1.481$，而联邦微调因每轮跨语言加权平均起到隐式正则作用，测试损失稳定在 $0.762$，约为集中式的一半。
+
+\begin{table}[!ht]
+\centering
+\caption{MASSIVE 1.1 官方测试集主线对照结果（\texttt{Qwen2-0.5B-Instruct}，60 类意图分类）。}
+\label{tab:massive_main}
+\renewcommand{\arraystretch}{1.20}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{实验方案} & \textbf{宏平均准确率 $\uparrow$} & \textbf{Test Loss $\downarrow$} & \textbf{en-US} & \textbf{zh-CN} & \textbf{fr-FR} & \textbf{ja-JP} & \textbf{累计上行 $\downarrow$} & \textbf{累计下行 $\downarrow$} \\
+\midrule
+未微调（随机头, s42） & 1.51\% & 11.303 & 1.28\% & 1.41\% & 1.01\% & 2.35\% & 0 & 0 \\
+本地独训 (\texttt{local\_only}, s42) & 80.03\% & 1.380$^*$ & 82.85\% & 79.22\% & 78.72\% & 79.32\% & \textbf{0} & \textbf{0} \\
+\textbf{联邦 LoRA (\texttt{FedAvg}, 3 种子)} & \textbf{83.01$\pm$0.49\%} & \textbf{0.762$\pm$0.018} & \textbf{85.29$\pm$0.46\%} & 82.63$\pm$0.83\% & 82.19$\pm$0.42\% & \textbf{81.94$\pm$0.36\%} & 354.6 MB & 354.6 MB \\
+集中式 LoRA (3 种子) & 83.12$\pm$0.59\% & 1.481$\pm$0.042 & 85.08$\pm$0.83\% & \textbf{82.95$\pm$0.96\%} & \textbf{82.93$\pm$0.62\%} & 81.52$\pm$0.19\% & 2.8 MB\,(文本) & 35.5 MB \\
+\bottomrule
+\end{tabular}%
+}
+\par\vspace{2pt}\footnotesize\raggedright $^*$ \texttt{local\_only} 为四端各自评测损失的均值；未微调组分类头为随机初始化，仅作零训练起点校验。
+\end{table}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/results/fig1_massive_dynamics.png}
+\caption{MASSIVE 1.1 上 10 轮验证集宏平均准确率与交叉熵损失变化（3 种子均值与标准差）。}
+\label{fig:massive_dyn}
+\end{figure}
+
+\textbf{2. 通信压缩与异质优化初步探索（MASSIVE，\texttt{seed=42}）。} 在确立标准 \texttt{FedAvg} 基线（83.36\%，Test Loss 0.7500，上下行各 354.6\,MB）后，我们对比了三类改进配置（表~\ref{tab:massive_ext}）：（1）\texttt{Int8} 量化上传结合误差反馈（Error Feedback \cite{ef}）将累计上行载荷削减 75\%（降至 88.7\,MB），准确率仅下降 $0.13\%$；（2）冻结共享矩阵 $A$ 的 \texttt{FFA-LoRA} \cite{ffa} 借助 Qwen2 注意力投影维度的不对称性，将上下行双向载荷均削减 62.1\%（各 134.4\,MB），并获得全场最低测试损失（0.6979），准确率略降 $0.74\%$；（3）\texttt{FedProx}（$\mu=0.01$）\cite{fedprox} 仅小幅降低损失而未提升准确率，说明冻结底座配合低秩参数本身已较好地约束了客户端漂移。
+
+\begin{table}[!ht]
+\centering
+\caption{MASSIVE 1.1 通信压缩与异质优化配置对比（\texttt{Qwen2-0.5B-Instruct}，\texttt{seed=42}）。}
+\label{tab:massive_ext}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{配置} & \textbf{宏平均准确率 $\uparrow$} & \textbf{较基线变化} & \textbf{Test Loss $\downarrow$} & \textbf{累计上行 $\downarrow$} & \textbf{累计下行 $\downarrow$} & \textbf{主要特点} \\
+\midrule
+基线：\texttt{FedAvg} (FP32 LoRA) & \textbf{83.36\%} & --- & 0.7500 & 354.6 MB & 354.6 MB & 标准联邦基线 \\
+\textbf{\texttt{Int8 + EF} (\texttt{upload\_bits=8})} & \textbf{83.23\%} & \textbf{-0.13\%} & 0.7491 & \textbf{88.7 MB} & 354.6 MB & 上行压缩 75\%，几乎无损 \\
+\textbf{\texttt{FFA-LoRA} (\texttt{lora.ffa=true})} & 82.62\% & -0.74\% & \textbf{0.6979} & \textbf{134.4 MB} & \textbf{134.4 MB} & 双向压缩 62.1\%，最低损失 \\
+\texttt{FedProx} ($\mu=0.01$) & 83.10\% & -0.26\% & 0.7396 & 354.6 MB & 354.6 MB & 额外近端惩罚增益有限 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\textbf{3. Dolly-15k 四方主线对照（\texttt{Qwen2-0.5B-Instruct}，\texttt{seed=42}）。} 在 1,491 条测试集与 240 题匿名盲评（每题按指令遵循、正确与忠实、完整与清晰三项各 0--2 分计分，共 960 条评分）上，联邦 LoRA 取得最高综合盲评分（3.700 / 6）与最低测试困惑度（PPL 7.396，在 8/8 类任务上全面优于本地独训与集中式）。如表~\ref{tab:dolly_main} 所示，本地独训虽在格式流畅度上略占优，但在核心的正确与忠实度上明显落后（0.904 vs 1.071），且样本最少的 \texttt{creative\_writing}（575 条）单干时出现轻微退化，经联邦共享后较单干回升 $+0.400$；集中式微调在第 3 轮验证损失触底后反弹过拟合，盲评总分（3.458）反而低于联邦方案。
+
+\begin{table}[H]
+\centering
+\caption{Dolly-15k 四方主线与 240 题匿名盲评结果（\texttt{Qwen2-0.5B-Instruct}，\texttt{seed=42}）。}
+\label{tab:dolly_main}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{实验方案} & \textbf{盲评总分 (0--6) $\uparrow$} & \textbf{指令遵循 (0--2)} & \textbf{正确/忠实 (0--2)} & \textbf{完整/清晰 (0--2)} & \textbf{Test Loss / PPL $\downarrow$} \\
+\midrule
+未微调底座 (\texttt{baseline}) & 3.117 & 1.262 & 0.758 & 1.096 & 2.0982 / 8.151 \\
+本地独训 (\texttt{local\_only}) & 3.563 & \textbf{1.438} & 0.904 & \textbf{1.221} & 8/8 任务逐端差于联邦 \\
+\textbf{联邦 LoRA (\texttt{federated})} & \textbf{3.700} & 1.421 & \textbf{1.071} & 1.208 & \textbf{2.0010 / 7.396 (8/8 胜出)} \\
+集中式 LoRA (\texttt{centralized}) & 3.458 & 1.354 & 0.954 & 1.150 & 2.0581 / 7.831 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\textbf{4. Llama 架构轻量底座初步验证（\texttt{SmolLM2-135M}，MASSIVE）。} 为检验结论是否依赖于单一模型家族，我们在同套协议下对 Llama 架构的 135M 轻量模型 \texttt{SmolLM2-135M-Instruct} 进行了对比测试（表~\ref{tab:cross_init}）。结果显示，与 \texttt{Qwen2-0.5B} 上联邦略超集中式（$+0.52\%$）不同，\texttt{SmolLM2-135M} 上联邦 LoRA 准确率仅为 65.73\%，落后集中式（75.11\%）达 $-9.38\%$，且英语与日语客户端准确率极差扩大至 16.90\%（\texttt{Qwen2-0.5B} 仅为 3.53\%）。这一反差直接引出了下一阶段需要重点排查的底座边界问题。
+
+\begin{table}[H]
+\centering
+\caption{已完成的跨架构初步对照（MASSIVE 1.1，\texttt{seed=42}，统一 LoRA $r=16$ 与 10 轮协议）。}
+\label{tab:cross_init}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{底座模型（架构 / 量级）} & \textbf{联邦宏平均 $\uparrow$} & \textbf{集中式宏平均 $\uparrow$} & \textbf{联邦 $-$ 集中式} & \textbf{Test Loss (联/集) $\downarrow$} & \textbf{联邦 en$-$ja 极差} & \textbf{单端单轮上行} \\
+\midrule
+\texttt{Qwen2-0.5B-Instruct} (Qwen2 / 0.5B) & \textbf{83.36\%} & 82.84\% & +0.52\% & \textbf{0.750} / 1.499 & 3.53\% & 8.9 MB \\
+\texttt{SmolLM2-135M-Instruct} (Llama / 0.135B) & 65.73\% & 75.11\% & \textbf{-9.38\%} & 1.260 / \textbf{0.973} & \textbf{16.90\%} & 7.5 MB \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{预期最终成果}
+
+后续阶段项目计划产出：（1）覆盖多架构、多参数尺寸与不同多语言先验强度的跨底座对照表与尺度分析，明晰联邦 LoRA 的底座适用边界；（2）面向质量与通信权衡的完整 Pareto 图表与场景化部署讨论（衔接当前手机端侧 LoRA 生态）；（3）结构完整的最终课程论文、答辩演示文稿，以及公开可复现的代码与 LoRA 权重仓库。
+
+\section{遇到的问题、难点与解决方案}
+
+总体而言，项目核心工程链路运行平稳，未出现阻塞性的实现障碍；但在实验推进过程中，以下三类权衡与方法论问题值得在下半程重点回应：
+
+\textbf{1. 质量、校准与通信成本之间的多目标权衡。} 在允许原始数据离境的集中式参照下，单次文本上传字节数较少（MASSIVE 仅 2.8\,MB），但该设定违背隐私前提；而在数据不出本地的联邦框架下，虽然 LoRA 已相对全参数同步降低约 99.5\% 通信量，不同压缩策略之间仍存在精细权衡：\texttt{Int8+EF} 仅压低上行载荷（$-75\%$）且几乎无损，\texttt{FFA-LoRA} 可同步压低上下行（$-62.1\%$）并改善测试损失，但准确率略降 $0.74\%$。\\
+\textit{解决方案：}在报告中严格区分「单端单轮载荷」与「累计总载荷」两层口径，补充绘制准确率随累计通信量变化的效率曲线与 Pareto 权衡图，针对上行受限与双向受限两类实际带宽场景给出差异化配置建议，并在余力允许时探索 \texttt{FFA-LoRA} 与低比特量化组合的压缩上限。
+
+\textbf{2. 不同底座模型间呈现出明显的行为差异。} 表~\ref{tab:cross_init} 表明，同一套联邦 LoRA 协议在 \texttt{Qwen2-0.5B} 上几乎无损追平集中式，而在 Llama 架构的 \texttt{SmolLM2-135M} 上却落后 $-9.38\%$ 且语言间极差显著扩大。仅凭当前两款模型，尚无法将「架构差异」、「参数规模」与「预训练多语言先验强弱」三个因素完全解耦。\\
+\textit{解决方案：}下一阶段计划在相同实验协议下，系统补充跨模型家族、跨参数尺寸与不同能力维度的开源底座测试，重点引入新一代中等小模型（如 \texttt{Qwen3-0.6B}）、同属 Llama 架构但参数量更大的端侧模型（如 \texttt{Llama-3.2-1B}），以及 2B 级别主流端侧量级模型（如 \texttt{Gemma-2-2B}），通过横向对照分离规模与先验的影响，定量界定联邦 LoRA 稳定生效的底座门槛。
+
+\textbf{3. Dolly-15k 生成式任务的显存与运算成本偏高。} Dolly-15k 包含 8 个任务客户端，序列长度最高达 2,048，实验初期在单张 RTX 4080 上同时面临显存不足与整体运算开销过大的双重压力：一方面常规批次配置直接触发显存溢出，另一方面生成任务单轮训练耗时较长，且需配合大规模盲评才能可靠衡量回答质量。\\
+\textit{解决方案：}在工程层面，我们已通过数学等价的小批次梯度累积与融合注意力配置（\texttt{bs=2}、\texttt{accum=8} 与 \texttt{sdpa}，保持有效批次 16 不变）\textbf{解决了显存瓶颈}，顺利完成了主底座上的单种子四方对照与 960 条盲评。但考虑到该任务整体运算与评测成本依然偏高，\textbf{后续不再在 Dolly-15k 上开展全套多种子重复与通信消融实验}，仅视算力余量补充少数代表性底座（形成 3 款左右不同规模模型的横向对照），将其定位为任务异质与开放生成能力的补充验证实验，仍以评测客观、运行高效的 MASSIVE 1.1 作为主要展开平台，推进多种子稳定性检验、通信压缩权衡及后续跨模型家族的深入测试。
+
+\begingroup
+\small
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{10}
+\setlength{\itemsep}{.15em}
+\bibitem{fedavg} McMahan et al. \href{https://proceedings.mlr.press/v54/mcmahan17a.html}{Communication-Efficient Learning of Deep Networks from Decentralized Data}. AISTATS, 2017.
+\bibitem{lora} Hu et al. \href{https://arxiv.org/abs/2106.09685}{LoRA: Low-Rank Adaptation of Large Language Models}. ICLR, 2022.
+\bibitem{ffa} Sun et al. \href{https://arxiv.org/abs/2403.12313}{Improving LoRA in Privacy-Preserving Federated Learning (FFA-LoRA)}. ICLR, 2024.
+\bibitem{fedprox} Li et al. \href{https://arxiv.org/abs/1812.06127}{Federated Optimization in Heterogeneous Networks (FedProx)}. MLSys, 2020.
+\bibitem{ef} Karimireddy et al. \href{https://arxiv.org/abs/1901.09847}{Error Feedback Fixes SignSGD and other Gradient Compression Schemes}. ICML, 2019.
+\bibitem{dolly} Databricks. \href{https://huggingface.co/datasets/databricks/databricks-dolly-15k}{Free Dolly: Databricks Dolly-15k Dataset}, 2023.
+\bibitem{massive} FitzGerald et al. \href{https://aclanthology.org/2023.acl-long.235/}{MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset with 51 Typologically-Diverse Languages}. ACL, 2023.
+\bibitem{judge} Zheng et al. \href{https://arxiv.org/abs/2306.05685}{Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena}. NeurIPS, 2023.
+\bibitem{qwen2} Yang et al. (Qwen Team). \href{https://arxiv.org/abs/2407.10671}{Qwen2 Technical Report}. arXiv:2407.10671, 2024.
+\bibitem{smollm2} Allal et al. (HuggingFace). \href{https://arxiv.org/abs/2502.02737}{SmolLM2: When Smol Goes Big --- Data-Centric Training of a Small Language Model}. arXiv:2502.02737, 2025.
+\end{thebibliography}
+\endgroup
+
+\end{document}
